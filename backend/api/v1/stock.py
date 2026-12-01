@@ -1,6 +1,6 @@
 from typing import Optional, Union
 
-from backend.api.dependencies.auth import RoleChecker
+from backend.api.dependencies.auth import RoleChecker, extract_tenant_id
 from backend.api.dependencies.services import (
     get_article_search_service,
     get_audit_service,
@@ -22,7 +22,7 @@ from backend.app.movements.schemas import (
 )
 from backend.app.movements.services import AuditService, StockKPIService
 from backend.app.work_sessions.services import WorkSessionService
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 router = APIRouter()
 
@@ -33,6 +33,30 @@ require_audit_roles = RoleChecker(
 
 # Registering audits is a field operation: administrators are excluded
 require_audit_writer_roles = RoleChecker(allowed_roles=["supervisor", "auditor"])
+
+
+def _enforce_branch_scope(claims: dict, requested_branch_id: Optional[int]) -> int:
+    """
+    Validates that non-admin callers cannot operate on a branch other than their JWT
+    branch_id. Returns the resolved branch_id.
+    """
+    user_role = str(claims.get("role", "")).lower()
+    jwt_branch = claims.get("branch_id")
+    jwt_branch_int = int(jwt_branch) if jwt_branch is not None else None
+
+    if user_role != "administrador" and jwt_branch_int is not None:
+        if requested_branch_id is not None and requested_branch_id != jwt_branch_int:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-branch operation is not permitted",
+            )
+        return jwt_branch_int
+
+    if requested_branch_id is not None:
+        return requested_branch_id
+    if jwt_branch_int is not None:
+        return jwt_branch_int
+    return 1
 
 
 @router.post(
@@ -50,17 +74,15 @@ async def register_single_audit(
     claims: dict = Depends(require_audit_writer_roles),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> AuditEntryResult:
-    tenant_id = str(claims.get("tenant_id", "1"))
+    tenant_id = str(extract_tenant_id(claims))
     id_usuario = int(claims.get("id_usuario") or claims.get("user_id", 1))
+    resolved_sucursal = _enforce_branch_scope(claims, entry.id_sucursal)
 
-    # Defensive fallback normalization
-    updates = {}
-    if entry.id_sucursal is None:
-        updates["id_sucursal"] = claims.get("branch_id") or 1
+    updates = {"id_sucursal": resolved_sucursal}
     if entry.id_deposito is None:
         updates["id_deposito"] = 1
 
-    effective_entry = entry.model_copy(update=updates) if updates else entry
+    effective_entry = entry.model_copy(update=updates)
 
     result = await audit_service.register_single_audit(
         tenant_id=tenant_id,
@@ -88,24 +110,15 @@ async def get_article_stock_position(
     search_service: ArticleSearchService = Depends(get_article_search_service),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> Union[ArticleStockPositionAdminOut, ArticleStockPositionPublicOut]:
-    branch_id = claims.get("branch_id")
+    tenant_id_int = extract_tenant_id(claims)
     user_role = claims.get("role", "").lower()
     is_admin = user_role == "administrador"
 
-    resolved_sucursal = (
-        id_sucursal
-        if id_sucursal is not None
-        else (branch_id if branch_id is not None else 1)
-    )
+    resolved_sucursal = _enforce_branch_scope(claims, id_sucursal)
     resolved_deposito = id_deposito if id_deposito is not None else 1
 
     # 1. Fetch Article Metadata
     article = await search_service.get_article_by_id(id_articulo)
-
-    try:
-        tenant_id_int = int(claims.get("tenant_id", 1))
-    except (ValueError, TypeError):
-        tenant_id_int = 1
 
     # 2. Fetch Stock Position using fallback logic
     stock_pos = await audit_service.stock_lookup_service.get_effective_stock(
@@ -151,18 +164,17 @@ async def register_batch_audit(
     claims: dict = Depends(require_audit_writer_roles),
     audit_service: AuditService = Depends(get_audit_service),
 ) -> AuditBatchResult:
-    tenant_id = str(claims.get("tenant_id", "1"))
+    tenant_id = str(extract_tenant_id(claims))
     id_usuario = int(claims.get("user_id") or claims.get("id_usuario", 1))
 
-    default_branch = claims.get("branch_id") or 1
+    # Atomically validate branch scope for every item before processing any record
     normalized_items = []
     for item in batch.items:
-        updates = {}
-        if item.id_sucursal is None:
-            updates["id_sucursal"] = default_branch
+        resolved_sucursal = _enforce_branch_scope(claims, item.id_sucursal)
+        updates = {"id_sucursal": resolved_sucursal}
         if item.id_deposito is None:
             updates["id_deposito"] = 1
-        normalized_items.append(item.model_copy(update=updates) if updates else item)
+        normalized_items.append(item.model_copy(update=updates))
 
     effective_batch = AuditBatchInput(items=normalized_items)
 
@@ -191,7 +203,7 @@ async def get_dashboard_kpis(
     service: StockKPIService = Depends(get_stock_kpi_service),
     work_session_service: WorkSessionService = Depends(get_work_session_service),
 ) -> Union[DashboardKPIsResponse, DashboardKPIsPublicOut]:
-    tenant_id = str(claims.get("tenant_id", "1"))
+    tenant_id = str(extract_tenant_id(claims))
     branch_id = claims.get("branch_id") or 1
     session = await work_session_service.get_or_create_active_session(
         tenant_id=tenant_id, branch_id=branch_id

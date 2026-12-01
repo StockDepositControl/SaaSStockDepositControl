@@ -53,20 +53,26 @@ class SQLAlchemyStockRepository(StockRepositoryPort):
             )
 
     async def get_stock_positions_batch(
-        self, deposit_id: int, article_ids: List[str]
+        self,
+        deposit_id: int,
+        article_ids: List[str],
+        tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Dict[str, int]:
         if not article_ids:
             return {}
 
-        tenant_id = get_tenant_id() or 1
-        sucursal_id = get_sucursal_id() or 1
+        resolved_tenant_id = tenant_id if tenant_id is not None else get_tenant_id()
+        resolved_sucursal_id = branch_id if branch_id is not None else get_sucursal_id()
+        if resolved_tenant_id is None or resolved_sucursal_id is None:
+            return {}
 
         async with self.session_factory() as session:
             stmt = select(
                 StockPorDepositoORM.id_articulo, StockPorDepositoORM.stock_real
             ).where(
-                StockPorDepositoORM.id_empresa == tenant_id,
-                StockPorDepositoORM.id_sucursal == sucursal_id,
+                StockPorDepositoORM.id_empresa == resolved_tenant_id,
+                StockPorDepositoORM.id_sucursal == resolved_sucursal_id,
                 StockPorDepositoORM.id_deposito == deposit_id,
                 StockPorDepositoORM.id_articulo.in_(article_ids),
             )

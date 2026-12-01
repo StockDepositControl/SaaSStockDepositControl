@@ -1,6 +1,6 @@
 from typing import List
 
-from backend.api.dependencies.auth import RoleChecker
+from backend.api.dependencies.auth import RoleChecker, extract_tenant_id
 from backend.api.dependencies.services import get_user_service
 from backend.app.users.models import UserResponse, UserRoleAssignment, UserStatusUpdate
 from backend.app.users.services import UserService
@@ -29,7 +29,7 @@ async def list_users(
     claims: dict = Depends(require_admin),
     user_service: UserService = Depends(get_user_service),
 ) -> List[UserResponse]:
-    tenant_id = int(claims.get("tenant_id", 1))
+    tenant_id = extract_tenant_id(claims)
     users = await user_service.list_users(
         tenant_id=tenant_id, include_inactive=include_inactive
     )
@@ -51,7 +51,7 @@ async def update_user_status(
     claims: dict = Depends(require_admin),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
-    tenant_id = int(claims.get("tenant_id", 1))
+    tenant_id = extract_tenant_id(claims)
     actor_id = int(claims.get("id_usuario") or claims.get("user_id", 1))
     user = await user_service.update_status(
         tenant_id=tenant_id,
@@ -78,7 +78,7 @@ async def assign_user_roles(
     claims: dict = Depends(require_admin),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
-    tenant_id = int(claims.get("tenant_id", 1))
+    tenant_id = extract_tenant_id(claims)
     actor_id = int(claims.get("id_usuario") or claims.get("user_id", 1))
     user = await user_service.assign_roles(
         tenant_id=tenant_id,

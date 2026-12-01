@@ -1,6 +1,7 @@
 from typing import List
 
 from backend.app.exceptions import (
+    AuthorizationException,
     BusinessRuleViolationException,
     EntityNotFoundException,
 )
@@ -39,7 +40,10 @@ class AuthService:
         if not stored_hash or not self.password_hasher.verify(password, stored_hash):
             raise BusinessRuleViolationException("Invalid credentials")
 
-        first_role = user.roles[0] if user.roles else "administrador"
+        if not user.roles:
+            raise AuthorizationException("User account has no assigned roles")
+
+        first_role = user.roles[0]
         role_str = first_role.value if hasattr(first_role, "value") else str(first_role)
 
         token_data = {

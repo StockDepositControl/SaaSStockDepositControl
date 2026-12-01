@@ -70,6 +70,8 @@ class StockLookupService:
         article_ids: List[str],
         deposit_id: int,
         active_session_id: Optional[int] = None,
+        tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Dict[str, int]:
         """
         Resolves effective stock positions in batch for a list of articles in a deposit.
@@ -90,9 +92,15 @@ class StockLookupService:
 
         stock_map: Dict[str, int] = {}
         if remaining_ids:
-            stock_map = await self.stock_repository.get_stock_positions_batch(
-                deposit_id=deposit_id, article_ids=remaining_ids
-            )
+            kwargs: Dict[str, object] = {
+                "deposit_id": deposit_id,
+                "article_ids": remaining_ids,
+            }
+            if tenant_id is not None:
+                kwargs["tenant_id"] = tenant_id
+            if branch_id is not None:
+                kwargs["branch_id"] = branch_id
+            stock_map = await self.stock_repository.get_stock_positions_batch(**kwargs)
 
         return {**stock_map, **audit_map}
 

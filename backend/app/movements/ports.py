@@ -27,12 +27,17 @@ class StockRepositoryPort(ABC):
 
     @abstractmethod
     async def get_stock_positions_batch(
-        self, deposit_id: int, article_ids: List[str]
+        self,
+        deposit_id: int,
+        article_ids: List[str],
+        tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Dict[str, int]:
         """
         Retrieves current stock positions (stock_real) for multiple articles in a
         specific deposit.
-        Automatically filters by ContextVar(tenant_id, branch_id).
+        Uses explicit tenant_id and branch_id when provided (falling back to
+        ContextVar only when omitted).
         Returns a mapping of {id_articulo: stock_real}.
         """
         pass
