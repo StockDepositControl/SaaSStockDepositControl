@@ -1,3 +1,9 @@
+import type {
+  ApiDailyInventoryBalanceResponse,
+  ApiGoodsReceivedReportResponse,
+  ApiShrinkageReportResponse,
+} from "../types/api";
+
 function escapeCsvField(value: unknown): string {
   if (value === null || value === undefined) return "";
   const str = String(value);
@@ -16,44 +22,77 @@ function toCsv(headers: string[], rows: Record<string, unknown>[]): string {
 }
 
 export function buildReportCsv(activeTab: string, reportData: unknown): string {
-  if (activeTab === "shrinkage" && reportData && typeof reportData === "object") {
-    const items = ((reportData as { items?: Record<string, unknown>[] }).items) ?? [];
+  if (
+    activeTab === "shrinkage" &&
+    reportData &&
+    typeof reportData === "object" &&
+    "line_items" in reportData
+  ) {
+    const items =
+      ((reportData as ApiShrinkageReportResponse).line_items as unknown as Record<
+        string,
+        unknown
+      >[]) ?? [];
     return toCsv(
       [
-        "id_articulo",
+        "article_code",
         "des_articulo",
-        "cantidad_mermada",
+        "des_familia",
+        "total_quantity",
         "pcio_com_siva",
-        "tasa_iva_aplicada",
-        "monto_merma_valorizado",
+        "vat_rate",
+        "total_unit_cost",
+        "total_financial_loss",
       ],
       items
     );
   }
 
-  if (activeTab === "goods_received" && reportData && typeof reportData === "object") {
-    const items = ((reportData as { items?: Record<string, unknown>[] }).items) ?? [];
+  if (
+    activeTab === "goods_received" &&
+    reportData &&
+    typeof reportData === "object" &&
+    "line_items" in reportData
+  ) {
+    const items =
+      ((reportData as ApiGoodsReceivedReportResponse).line_items as unknown as Record<
+        string,
+        unknown
+      >[]) ?? [];
     return toCsv(
       [
-        "id_articulo",
+        "article_code",
         "des_articulo",
-        "cantidad_ingresada",
+        "des_familia",
+        "quantity_added",
         "pcio_com_siva",
-        "tasa_iva_aplicada",
+        "vat_rate",
+        "total_unit_cost",
         "capital_inyectado",
       ],
       items
     );
   }
 
-  if (activeTab === "net_balance" && reportData && typeof reportData === "object") {
-    const items = ((reportData as { items?: Record<string, unknown>[] }).items) ?? [];
+  if (
+    activeTab === "net_balance" &&
+    reportData &&
+    typeof reportData === "object" &&
+    "daily_summaries" in reportData
+  ) {
+    const items =
+      ((reportData as ApiDailyInventoryBalanceResponse)
+        .daily_summaries as unknown as Record<string, unknown>[]) ?? [];
     return toCsv(
       [
-        "fecha",
-        "total_altas",
-        "total_mermas",
-        "variacion_patrimonial_neta",
+        "report_date",
+        "total_audit_articles",
+        "total_processed_units",
+        "total_addition_units",
+        "total_shrinkage_units",
+        "total_addition_value",
+        "total_shrinkage_value",
+        "net_patrimonial_variation",
       ],
       items
     );

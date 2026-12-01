@@ -71,10 +71,10 @@ async def run_bootstrap(
     analytics_sf = analytics_session_factory or get_analytics_session_factory()
 
     try:
-        # 1. Upsert db_analytics.record_tenants first to catch pharmacy_code conflicts
-        async with analytics_sf() as a_session:
+        # 1. Pre-check conflicts in BOTH DBs before committing any write
+        async with analytics_sf() as a_check:
             existing_code = (
-                await a_session.execute(
+                await a_check.execute(
                     select(RecordTenant).where(
                         RecordTenant.pharmacy_code == cfg.pharmacy_code
                     )
@@ -88,6 +88,35 @@ async def run_bootstrap(
                 )
                 return 4
 
+        async with users_sf() as u_check:
+            existing_branch = (
+                await u_check.execute(
+                    select(Branch).where(Branch.id_branch == cfg.branch_id)
+                )
+            ).scalar_one_or_none()
+            if existing_branch and existing_branch.tenant_id != cfg.tenant_id:
+                print(
+                    f"ERROR: branch_id={cfg.branch_id} belongs to "
+                    f"tenant_id={existing_branch.tenant_id}.",
+                    file=sys.stderr,
+                )
+                return 4
+
+            existing_email = (
+                await u_check.execute(
+                    select(User).where(User.email == normalized_email)
+                )
+            ).scalar_one_or_none()
+            if existing_email and existing_email.tenant_id != cfg.tenant_id:
+                print(
+                    f"ERROR: email '{normalized_email}' belongs to "
+                    f"tenant_id={existing_email.tenant_id}.",
+                    file=sys.stderr,
+                )
+                return 4
+
+        # 2. Upsert db_analytics.record_tenants
+        async with analytics_sf() as a_session:
             record_tenant = (
                 await a_session.execute(
                     select(RecordTenant).where(RecordTenant.tenant_id == cfg.tenant_id)

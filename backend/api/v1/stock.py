@@ -15,9 +15,9 @@ from backend.api.v1.schemas.stock import (
 from backend.app.articles.services import ArticleSearchService
 from backend.app.movements.schemas import (
     AuditBatchInput,
-    AuditBatchResult,
+    AuditBatchPublicOut,
+    AuditEntryPublicOut,
     AuditEntryRequest,
-    AuditEntryResult,
     DashboardKPIsPublicOut,
     DashboardKPIsResponse,
 )
@@ -70,19 +70,20 @@ def _enforce_branch_scope(claims: dict, requested_branch_id: Optional[int]) -> i
 
 @router.post(
     "/audit",
-    response_model=AuditEntryResult,
+    response_model=AuditEntryPublicOut,
     status_code=status.HTTP_201_CREATED,
     summary="Register single stock audit entry",
     description=(
-        "Registers physical stock audit count or variance, computes theoretical "
-        "discrepancy (delta), voucher classification, and valorized cost."
+        "Registers physical stock audit count or variance and computes theoretical "
+        "discrepancy (delta) and voucher classification. Valorized amounts are "
+        "structurally omitted for field roles."
     ),
 )
 async def register_single_audit(
     entry: AuditEntryRequest,
     claims: dict = Depends(require_audit_writer_roles),
     audit_service: AuditService = Depends(get_audit_service),
-) -> AuditEntryResult:
+) -> AuditEntryPublicOut:
     tenant_id = str(extract_tenant_id(claims))
     id_usuario = int(claims.get("id_usuario") or claims.get("user_id", 1))
     resolved_sucursal = _enforce_branch_scope(claims, entry.id_sucursal)
@@ -181,19 +182,19 @@ async def get_article_stock_position(
 
 @router.post(
     "/audit/batch",
-    response_model=AuditBatchResult,
+    response_model=AuditBatchPublicOut,
     status_code=status.HTTP_200_OK,
     summary="Register batch stock audit entries (offline sync)",
     description=(
-        "Processes queued audit records transmitted during mobile offline "
-        "reconnection worker flush."
+        "Processes queued audit records transmitted during reconnection flush. "
+        "Valorized amounts are structurally omitted for field roles."
     ),
 )
 async def register_batch_audit(
     batch: AuditBatchInput,
     claims: dict = Depends(require_audit_writer_roles),
     audit_service: AuditService = Depends(get_audit_service),
-) -> AuditBatchResult:
+) -> AuditBatchPublicOut:
     tenant_id = str(extract_tenant_id(claims))
     id_usuario = int(claims.get("user_id") or claims.get("id_usuario", 1))
 

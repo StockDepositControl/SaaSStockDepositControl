@@ -48,7 +48,9 @@ class AuditEntryRequest(BaseModel):
         return self
 
 
-class AuditEntryResult(BaseModel):
+class AuditEntryPublicOut(BaseModel):
+    """Non-admin audit response. Structurally omits monto_valorizado (RBAC masking)."""
+
     client_uuid: str
     id_articulo: str
     stock_real: int
@@ -57,12 +59,23 @@ class AuditEntryResult(BaseModel):
     tipo_accion: TipoAccion
     cantidad_afectada: int
     audit_quantity: int
-    monto_valorizado: Decimal
     audit_id: Optional[int] = None
+
+
+class AuditEntryResult(AuditEntryPublicOut):
+    monto_valorizado: Decimal
 
 
 class AuditBatchInput(BaseModel):
     items: List[AuditEntryRequest]
+
+
+class AuditBatchPublicOut(BaseModel):
+    """Non-admin batch audit response. Structurally omits monto_valorizado."""
+
+    results: List[AuditEntryPublicOut]
+    total_processed: int
+    duplicates_skipped: int
 
 
 class AuditBatchResult(BaseModel):

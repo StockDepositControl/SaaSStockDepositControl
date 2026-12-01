@@ -234,6 +234,7 @@ def test_post_single_audit_endpoint(mock_audit_service):
     assert data["client_uuid"] == "uuid-123"
     assert data["audit_id"] == 42
     assert data["delta_stock"] == -10
+    assert "monto_valorizado" not in data
 
     app.dependency_overrides.clear()
 

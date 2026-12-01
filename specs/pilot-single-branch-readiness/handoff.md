@@ -3,7 +3,7 @@
 - **Spec:** `specs/pilot-single-branch-readiness/spec.md`
 - **Tasks:** `specs/pilot-single-branch-readiness/tasks.md`
 - **ADR:** `docs/adr/0003-pilot-branch-id-and-db-articles-isolation.md`
-- **Current Phase:** `In Progress (Antigravity)`
+- **Current Phase:** `Completed (All T1–T8 + Tier 3 Adversarial Fixes Verified)`
 - **Engram Topic Key:** `spec/pilot-single-branch-readiness/decisions`
 
 ---
@@ -12,8 +12,8 @@
 
 - **Spec Status:** `Approved`
 - **Last Updated By:** `Antigravity`
-- **Completed Tasks:** `T1 (b6857b5), T2 (1f44b2c), T3 (6e4d88b), T4 (b0d18b8), T5 (103c211), T6 (0e9ea65), T7 (3de1a9b), T8 (0f40c6a)`
-- **Pending Tasks:** `Tier 3 adversarial diff review`
+- **Completed Tasks:** `T1 (b6857b5), T2 (1f44b2c), T3 (6e4d88b), T4 (b0d18b8), T5 (103c211), T6 (0e9ea65), T7 (3de1a9b), T8 (0f40c6a), Tier 3 Adversarial Fixes`
+- **Pending Tasks:** `None`
 
 ---
 
@@ -42,11 +42,16 @@
 
 ## 4. Open Questions & Blockers
 
-- `Q1:` Approve adding `tzdata` to `backend/requirements.txt` for deterministic `zoneinfo` in `python:3.12-slim` containers.
-- `Q2:` Confirm primary HTTPS mode for pilot runbook (`--profile tunnel` vs `docker-compose.public.yml`).
+- `Q1:` Resolved — `tzdata>=2024.1` approved and added to `backend/requirements.txt`.
+- `Q2:` Resolved — Cloudflare Quick Tunnel + `http://localhost:8080` offline fallback documented as primary in-person demo flow in `docs/deploy/local-onpremise-runbook.md`.
 
----
+## 5. Tier 3 Adversarial Diff Review Resolution (Claude `reviewer/adversarial-diff-review`)
 
-## 5. Next Action
+- **Blocking #1 (`S7.6` CSV export shape):** Fixed `csvExport.ts` and `csvExport.test.ts` to match real backend `ApiShrinkageReportResponse.line_items`, `ApiGoodsReceivedReportResponse.line_items`, and `ApiDailyInventoryBalanceResponse.daily_summaries`.
+- **Blocking #2 (`S2` `articles.py` tenant fallback):** Replaced `_tenant_id_from_claims` with `extract_tenant_id` (401 on missing/invalid `tenant_id`).
+- **Blocking #3 (`§7` financial masking on `/stock/audit` & `/audit/batch`):** Added `AuditEntryPublicOut` and `AuditBatchPublicOut` structurally omitting `monto_valorizado` for field roles (`supervisor`, `auditor`).
+- **Bootstrap pre-check:** Validated `db_users` branch/email ownership before committing `db_analytics.record_tenants`.
 
-- Present revised `specs/pilot-single-branch-readiness/spec.md`, `tasks.md`, and `docs/adr/0003-pilot-branch-id-and-db-articles-isolation.md` to the user for explicit `Status: Approved` (and answers to `Q1`/`Q2`) before starting `T1`.
+## 6. Next Action
+
+- Ready for human review / merge into `main` and pilot deployment.
