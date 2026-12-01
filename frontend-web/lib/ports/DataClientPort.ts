@@ -57,6 +57,11 @@ export interface DataClientPort {
   registerAudit(entry: AuditEntry): Promise<AuditResult>;
 
   /**
+   * Retrieves authoritative theoretical stock position for an article in the active deposit.
+   */
+  getStockPosition?(articleId: string): Promise<{ stock_real: number } | null>;
+
+  /**
    * Retrieves live computed KPIs according to the role.
    */
   getKPIs(role?: UserRole): Promise<DashboardKPIsBase | DashboardKPIsAdmin>;

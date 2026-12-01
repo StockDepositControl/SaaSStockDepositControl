@@ -1,13 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
+import { notFound } from "next/navigation";
 import { useDataClient } from "../../lib/hooks/useDataClient";
 import { useArticles } from "../../lib/hooks/useArticles";
 import { useKPIs } from "../../lib/hooks/useKPIs";
 import { useAuditLogs } from "../../lib/hooks/useAuditLogs";
-import { UserRole, ArticuloAdminView, TipoAccion, isAdminKPIs, DashboardKPIsAdmin } from "../../lib/types/domain";
+import { UserRole, ArticuloAdminView, TipoAccion, isAdminKPIs } from "../../lib/types/domain";
 
 export default function DebugPage() {
+  if (process.env.NODE_ENV === "production") {
+    notFound();
+  }
   const {
     currentUser,
     currentRole,

@@ -66,7 +66,7 @@ export function GlobalFilters({
             className="inline-flex items-center justify-center gap-2 border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <Download className="w-4 h-4 text-slate-600" />
-            <span>{isExporting ? "Exportando..." : "Exportar Excel"}</span>
+            <span>{isExporting ? "Exportando..." : "Exportar CSV"}</span>
           </button>
         </div>
       </div>

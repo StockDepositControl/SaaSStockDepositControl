@@ -88,6 +88,7 @@ export function ApiDataProvider({ children }: ApiDataProviderProps) {
       registerAudit: async (entry: AuditEntry): Promise<AuditResult> => {
         return await client.registerAudit(entry);
       },
+      getStockPosition: (articleId: string) => client.getStockPosition(articleId),
       getKPIs: (role) => client.getKPIs(role),
       getAuditLog: () => client.getAuditLog(),
       getCurrentRole: () => client.getCurrentRole(),

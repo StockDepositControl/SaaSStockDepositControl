@@ -260,16 +260,29 @@ export class ApiDataClient implements DataClientPort {
     return (data || []).map((item) => mapArticleByRole(item, effectiveRole));
   }
 
+  public async getStockPosition(articleId: string): Promise<{ stock_real: number } | null> {
+    try {
+      const data = await this.http.get<{ stock_real: number }>("/api/v1/stock/position", {
+        params: { id_articulo: articleId },
+      });
+      if (data && typeof data.stock_real === "number") {
+        return { stock_real: data.stock_real };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   public async registerAudit(entry: AuditEntry): Promise<AuditResult> {
     const token = this.getStoredToken();
     const claims = token ? parseJwt(token) : null;
-    const branchId = entry.id_sucursal ?? (claims?.branch_id ? Number(claims.branch_id) : 1);
-    const depositId = entry.id_deposito ?? 1;
+    const branchId = entry.id_sucursal ?? (claims?.branch_id ? Number(claims.branch_id) : undefined);
 
     const payload: ApiAuditEntryRequest = {
       id_articulo: entry.id_articulo,
-      id_sucursal: branchId,
-      id_deposito: depositId,
+      ...(branchId !== undefined ? { id_sucursal: branchId } : {}),
+      ...(entry.id_deposito != null ? { id_deposito: entry.id_deposito } : {}),
       stock_fisico_contado: entry.stock_fisico_contado,
       observation: entry.observation || null,
     };
@@ -288,9 +301,7 @@ export class ApiDataClient implements DataClientPort {
     const effectiveRole = role || this.getCurrentRole();
     const isAdmin = effectiveRole === UserRole.ADMINISTRADOR;
 
-    const data = await this.http.get<ApiDashboardKPIsResponse>("/api/v1/stock/kpis", {
-      params: { id_deposito: 1 },
-    });
+    const data = await this.http.get<ApiDashboardKPIsResponse>("/api/v1/stock/kpis");
 
     const baseKPIs: DashboardKPIsBase = {
       totalArticulos: Number(data.total_articulos) || 0,

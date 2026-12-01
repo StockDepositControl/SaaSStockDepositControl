@@ -105,8 +105,25 @@ export default function AuditPage() {
       setPhysicalCount("");
       setReason("");
       setFeedback(null);
+
+      if (client.getStockPosition) {
+        client
+          .getStockPosition(article.id_articulo)
+          .then((pos) => {
+            if (pos && typeof pos.stock_real === "number") {
+              setSelectedArticle((prev) =>
+                prev && prev.id_articulo === article.id_articulo
+                  ? { ...prev, stock_real: pos.stock_real }
+                  : prev
+              );
+            }
+          })
+          .catch(() => {
+            // Keep stock_real from search fallback if position lookup fails
+          });
+      }
     },
-    []
+    [client]
   );
 
   const handleActionClick = (type: "surplus" | "shortage" | "none") => {

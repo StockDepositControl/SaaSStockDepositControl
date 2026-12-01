@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useDataClient } from "@/lib/hooks/useDataClient";
 import { useArticles } from "@/lib/hooks/useArticles";
 import { useAuditLogs } from "@/lib/hooks/useAuditLogs";
+import { buildReportCsv } from "@/lib/utils/csvExport";
 import { DemoShell } from "@/components/layout/DemoShell";
 import { UserRole } from "@/lib/types/domain";
 import { AlertCircle, RefreshCw } from "lucide-react";
@@ -143,7 +144,7 @@ export default function ReportesPage() {
     setIsExporting(true);
     setTimeout(() => {
       let exportData: unknown = filteredAuditLogs;
-      const filename = `reporte_${activeTab}_${startDate}_${endDate}.json`;
+      const filename = `reporte_${activeTab}_${startDate}_${endDate}.csv`;
 
       if (activeTab === "shrinkage" && shrinkageReport) {
         exportData = shrinkageReport;
@@ -153,9 +154,8 @@ export default function ReportesPage() {
         exportData = balanceReport;
       }
 
-      const dataStr =
-        "data:text/json;charset=utf-8," +
-        encodeURIComponent(JSON.stringify(exportData, null, 2));
+      const csvContent = buildReportCsv(activeTab, exportData);
+      const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
       const downloadAnchor = document.createElement("a");
       downloadAnchor.setAttribute("href", dataStr);
       downloadAnchor.setAttribute("download", filename);
@@ -163,7 +163,7 @@ export default function ReportesPage() {
       downloadAnchor.click();
       downloadAnchor.remove();
       setIsExporting(false);
-    }, 400);
+    }, 200);
   };
 
   const handleClearFilters = () => {
