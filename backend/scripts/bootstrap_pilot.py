@@ -1,0 +1,262 @@
+"""Idempotent production bootstrap CLI for a single-branch pilot.
+
+Provisions db_users (canonical roles, Enterprise, Branch aligned with ERP
+id_sucursal, initial active administrador user) and db_analytics (record_tenants).
+Strictly NEVER connects to or mutates db_articles.
+
+Exit codes:
+  0 - Success (idempotent)
+  2 - Invalid CLI arguments, missing password env var, or weak password (< 8 chars)
+  3 - Database connection / operational failure
+  4 - Conflicting tenant or pharmacy_code ownership
+"""
+
+import argparse
+import asyncio
+import os
+import sys
+from dataclasses import dataclass
+from typing import Optional, Sequence
+
+from backend.adapters.database.connection import (
+    get_analytics_session_factory,
+    get_users_session_factory,
+)
+from backend.adapters.repositories.models.analytics import RecordTenant
+from backend.adapters.repositories.models.users import (
+    Branch,
+    Enterprise,
+    Role,
+    User,
+)
+from backend.adapters.security.password_hasher import BcryptPasswordHasher
+from dotenv import load_dotenv
+from sqlalchemy import select
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm import selectinload
+
+CANONICAL_ROLES = (
+    ("administrador", "Organization administrator"),
+    ("supervisor", "Branch supervisor"),
+    ("auditor", "Warehouse floor auditor"),
+)
+MIN_PASSWORD_LENGTH = 8
+
+
+@dataclass(frozen=True)
+class BootstrapConfig:
+    tenant_id: int
+    tenant_name: str
+    pharmacy_code: str
+    branch_id: int
+    branch_name: str
+    admin_email: str
+    admin_password: str
+    admin_first_name: str = "Administrador"
+    admin_last_name: str = "Piloto"
+
+
+async def run_bootstrap(
+    cfg: BootstrapConfig,
+    users_session_factory: Optional[async_sessionmaker] = None,
+    analytics_session_factory: Optional[async_sessionmaker] = None,
+) -> int:
+    normalized_email = cfg.admin_email.strip().lower()
+    if len(cfg.admin_password) < MIN_PASSWORD_LENGTH or "@" not in normalized_email:
+        print("ERROR: Invalid admin email or password (< 8 chars).", file=sys.stderr)
+        return 2
+
+    users_sf = users_session_factory or get_users_session_factory()
+    analytics_sf = analytics_session_factory or get_analytics_session_factory()
+
+    try:
+        # 1. Upsert db_analytics.record_tenants first to catch pharmacy_code conflicts
+        async with analytics_sf() as a_session:
+            existing_code = (
+                await a_session.execute(
+                    select(RecordTenant).where(
+                        RecordTenant.pharmacy_code == cfg.pharmacy_code
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_code and existing_code.tenant_id != cfg.tenant_id:
+                print(
+                    f"ERROR: pharmacy_code '{cfg.pharmacy_code}' is already owned by "
+                    f"tenant_id={existing_code.tenant_id}.",
+                    file=sys.stderr,
+                )
+                return 4
+
+            record_tenant = (
+                await a_session.execute(
+                    select(RecordTenant).where(RecordTenant.tenant_id == cfg.tenant_id)
+                )
+            ).scalar_one_or_none()
+            if record_tenant:
+                record_tenant.tenant_name = cfg.tenant_name
+                record_tenant.pharmacy_code = cfg.pharmacy_code
+            else:
+                a_session.add(
+                    RecordTenant(
+                        tenant_id=cfg.tenant_id,
+                        tenant_name=cfg.tenant_name,
+                        pharmacy_code=cfg.pharmacy_code,
+                    )
+                )
+            await a_session.commit()
+
+        # 2. Upsert db_users: roles, enterprise, branch, and initial admin user
+        async with users_sf() as u_session:
+            role_map: dict[str, Role] = {}
+            for role_name, role_desc in CANONICAL_ROLES:
+                role = (
+                    await u_session.execute(select(Role).where(Role.name == role_name))
+                ).scalar_one_or_none()
+                if not role:
+                    role = Role(name=role_name, description=role_desc)
+                    u_session.add(role)
+                    await u_session.flush()
+                role_map[role_name] = role
+
+            enterprise = (
+                await u_session.execute(
+                    select(Enterprise).where(Enterprise.tenant_id == cfg.tenant_id)
+                )
+            ).scalar_one_or_none()
+            if enterprise:
+                enterprise.description = cfg.tenant_name
+            else:
+                u_session.add(
+                    Enterprise(tenant_id=cfg.tenant_id, description=cfg.tenant_name)
+                )
+            await u_session.flush()
+
+            branch = (
+                await u_session.execute(
+                    select(Branch).where(Branch.id_branch == cfg.branch_id)
+                )
+            ).scalar_one_or_none()
+            if branch:
+                if branch.tenant_id != cfg.tenant_id:
+                    print(
+                        f"ERROR: branch_id={cfg.branch_id} belongs to "
+                        f"tenant_id={branch.tenant_id}.",
+                        file=sys.stderr,
+                    )
+                    return 4
+                branch.description = cfg.branch_name
+            else:
+                u_session.add(
+                    Branch(
+                        id_branch=cfg.branch_id,
+                        tenant_id=cfg.tenant_id,
+                        description=cfg.branch_name,
+                    )
+                )
+            await u_session.flush()
+
+            existing_user = (
+                await u_session.execute(
+                    select(User)
+                    .options(selectinload(User.roles))
+                    .where(User.email == normalized_email)
+                )
+            ).scalar_one_or_none()
+            if existing_user:
+                if existing_user.tenant_id != cfg.tenant_id:
+                    print(
+                        f"ERROR: email '{normalized_email}' belongs to "
+                        f"tenant_id={existing_user.tenant_id}.",
+                        file=sys.stderr,
+                    )
+                    return 4
+                existing_user.branch_id = cfg.branch_id
+                existing_user.is_active = True
+                if not any(r.name == "administrador" for r in existing_user.roles):
+                    existing_user.roles = [role_map["administrador"]]
+            else:
+                hashed = BcryptPasswordHasher().hash(cfg.admin_password)
+                admin_user = User(
+                    tenant_id=cfg.tenant_id,
+                    first_name=cfg.admin_first_name,
+                    last_name=cfg.admin_last_name,
+                    email=normalized_email,
+                    password_hash=hashed,
+                    branch_id=cfg.branch_id,
+                    is_active=True,
+                    roles=[role_map["administrador"]],
+                )
+                u_session.add(admin_user)
+
+            await u_session.commit()
+    except (OperationalError, SQLAlchemyError) as exc:
+        print(f"ERROR: Database operation failed: {exc}", file=sys.stderr)
+        return 3
+
+    print(
+        f"Bootstrap OK: tenant_id={cfg.tenant_id}, branch_id={cfg.branch_id}, "
+        f"admin={normalized_email}"
+    )
+    return 0
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Idempotent single-branch pilot bootstrap (never touches db_articles)"
+        )
+    )
+    parser.add_argument("--tenant-id", type=int, required=True)
+    parser.add_argument("--tenant-name", type=str, required=True)
+    parser.add_argument("--pharmacy-code", type=str, required=True)
+    parser.add_argument("--branch-id", type=int, required=True)
+    parser.add_argument("--branch-name", type=str, required=True)
+    parser.add_argument("--admin-email", type=str, required=True)
+    parser.add_argument(
+        "--admin-password-env",
+        type=str,
+        default="PILOT_ADMIN_PASSWORD",
+        help="Environment variable holding the initial admin password",
+    )
+    parser.add_argument("--admin-first-name", type=str, default="Administrador")
+    parser.add_argument("--admin-last-name", type=str, default="Piloto")
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    load_dotenv()
+    try:
+        args = parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 2
+
+    password = os.getenv(args.admin_password_env, "")
+    if not password or len(password) < MIN_PASSWORD_LENGTH:
+        print(
+            f"ERROR: Environment variable '{args.admin_password_env}' must be set "
+            f"with at least {MIN_PASSWORD_LENGTH} characters.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.tenant_id < 1 or args.branch_id < 1:
+        print("ERROR: tenant-id and branch-id must be >= 1.", file=sys.stderr)
+        return 2
+
+    cfg = BootstrapConfig(
+        tenant_id=args.tenant_id,
+        tenant_name=args.tenant_name.strip(),
+        pharmacy_code=args.pharmacy_code.strip(),
+        branch_id=args.branch_id,
+        branch_name=args.branch_name.strip(),
+        admin_email=args.admin_email,
+        admin_password=password,
+        admin_first_name=args.admin_first_name.strip(),
+        admin_last_name=args.admin_last_name.strip(),
+    )
+    return asyncio.run(run_bootstrap(cfg))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
