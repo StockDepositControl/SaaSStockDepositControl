@@ -32,4 +32,20 @@ class NoActiveWorkSessionError(BusinessRuleViolationException):
     pass
 
 
+class AuthorizationException(DomainException):
+    """
+    Exception thrown when an authenticated user lacks permission or assigned roles.
+    """
+
+    pass
+
+
+class ConflictException(DomainException):
+    """
+    Exception thrown when an operation violates a uniqueness or state conflict rule.
+    """
+
+    pass
+
+
 NoActiveWorkSessionException = NoActiveWorkSessionError

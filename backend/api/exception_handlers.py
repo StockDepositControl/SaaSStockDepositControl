@@ -1,5 +1,7 @@
 from backend.app.exceptions import (
+    AuthorizationException,
     BusinessRuleViolationException,
+    ConflictException,
     DomainException,
     EntityNotFoundException,
     NoActiveWorkSessionError,
@@ -13,6 +15,24 @@ def register_exception_handlers(app: FastAPI) -> None:
     Registers centralized exception handlers to translate pure domain exceptions
     into standardized HTTP JSON responses.
     """
+
+    @app.exception_handler(AuthorizationException)
+    async def authorization_exception_handler(
+        request: Request, exc: AuthorizationException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=403,
+            content={"detail": exc.message, "error_type": "AuthorizationError"},
+        )
+
+    @app.exception_handler(ConflictException)
+    async def conflict_exception_handler(
+        request: Request, exc: ConflictException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": exc.message, "error_type": "Conflict"},
+        )
 
     @app.exception_handler(NoActiveWorkSessionError)
     async def no_active_work_session_handler(

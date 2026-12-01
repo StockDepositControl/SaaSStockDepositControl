@@ -88,8 +88,6 @@ describe("ApiDataClient", () => {
 
     expect(postSpy).toHaveBeenCalledWith("/api/v1/stock/audit", {
       id_articulo: "ART-1",
-      id_sucursal: 1,
-      id_deposito: 1,
       stock_fisico_contado: 195,
       observation: "Conteo físico",
     });
@@ -102,7 +100,7 @@ describe("ApiDataClient", () => {
     expect(logs[0].client_uuid).toBe("uuid-999");
   });
 
-  it("registerAudit extracts branch_id from JWT token claims and defaults deposit to 1", async () => {
+  it("registerAudit extracts branch_id from JWT token claims and omits hardcoded deposit", async () => {
     const token =
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
       "eyJzdWIiOiJhdWRpdG9yQGV4YW1wbGUuY29tIiwicm9sZSI6ImF1ZGl0b3IiLCJ0ZW5hbnRfaWQiOjEsImJyYW5jaF9pZCI6MiwiZXhwIjoyNTM0MDIzMDA3OTl9." +
@@ -130,7 +128,6 @@ describe("ApiDataClient", () => {
     expect(postSpy).toHaveBeenCalledWith("/api/v1/stock/audit", {
       id_articulo: "ART-1",
       id_sucursal: 2,
-      id_deposito: 1,
       stock_fisico_contado: 200,
       observation: null,
     });
@@ -187,9 +184,7 @@ describe("ApiDataClient", () => {
       await client.getKPIs(UserRole.AUDITOR);
 
       expect(getSpy).toHaveBeenCalledTimes(1);
-      expect(getSpy).toHaveBeenCalledWith("/api/v1/stock/kpis", {
-        params: { id_deposito: 1 },
-      });
+      expect(getSpy).toHaveBeenCalledWith("/api/v1/stock/kpis");
     });
 
     it("maps outOfStockCount and omits financial fields for non-admin", async () => {

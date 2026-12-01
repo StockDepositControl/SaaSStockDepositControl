@@ -27,12 +27,12 @@ class TenantAuthMiddleware(BaseHTTPMiddleware):
 
                 branch_id = payload.get("branch_id")
                 if branch_id is not None:
-                    set_sucursal_id(int(branch_id))
-                elif tenant_id is not None:
                     try:
-                        set_sucursal_id(int(tenant_id))
+                        set_sucursal_id(int(branch_id))
                     except (ValueError, TypeError):
-                        pass
+                        set_sucursal_id(None)
+                else:
+                    set_sucursal_id(None)
 
                 user_id = payload.get("user_id")
                 if user_id is not None:

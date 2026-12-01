@@ -47,16 +47,26 @@ def get_auth_service(
     )
 
 
-def get_user_service() -> "UserService":
+def get_user_service(
+    password_hasher: PasswordHasher = Depends(get_password_hasher),
+) -> "UserService":
     """
     FastAPI dependency that instantiates the SQLAlchemyUserRepository using the
     Users database session factory and returns the configured UserService.
     """
+    from backend.adapters.repositories.branch_repository import (
+        SQLAlchemyBranchRepository,
+    )
     from backend.app.users.services import UserService
 
     session_factory = get_users_session_factory()
     user_repo = SQLAlchemyUserRepository(session_factory)
-    return UserService(user_repository=user_repo)
+    branch_repo = SQLAlchemyBranchRepository(session_factory)
+    return UserService(
+        user_repository=user_repo,
+        password_hasher=password_hasher,
+        branch_repository=branch_repo,
+    )
 
 
 def get_article_search_service() -> "ArticleSearchService":

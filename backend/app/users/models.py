@@ -1,7 +1,10 @@
+import re
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class UserRole(str, Enum):
@@ -56,6 +59,31 @@ class UserStatusUpdate(BaseModel):
 
 class UserRoleAssignment(BaseModel):
     roles: List[UserRole]
+
+
+class UserCreateRequest(BaseModel):
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    email: str = Field(..., min_length=5, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+    branch_id: Optional[int] = Field(default=None, ge=1)
+    role: UserRole
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _strip_non_empty(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be empty")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def _normalize_and_validate_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not _EMAIL_RE.match(normalized):
+            raise ValueError("Invalid email address")
+        return normalized
 
 
 class UserResponse(BaseModel):

@@ -767,7 +767,7 @@ def test_list_articles_accepts_numeric_tenant_claim(
     app.dependency_overrides.clear()
 
 
-def test_list_articles_missing_tenant_claim_defaults_to_one(
+def test_list_articles_missing_tenant_claim_returns_401(
     mock_orchestrator, mock_work_session_service
 ):
     claims = {"sub": "a@example.com", "role": "auditor"}
@@ -775,8 +775,8 @@ def test_list_articles_missing_tenant_claim_defaults_to_one(
 
     response = TestClient(app).get("/api/v1/articles")
 
-    assert response.status_code == 200
-    assert mock_orchestrator.get_enriched_catalog.await_args.kwargs["tenant_id"] == 1
+    assert response.status_code == 401
+    mock_orchestrator.get_enriched_catalog.assert_not_awaited()
 
     app.dependency_overrides.clear()
 

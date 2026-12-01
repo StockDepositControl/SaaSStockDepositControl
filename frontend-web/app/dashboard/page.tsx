@@ -38,20 +38,20 @@ export default function DashboardPage() {
         deficit += Math.abs(log.delta_stock);
       }
     });
-    return deficit > 0 ? deficit : 28;
+    return deficit;
   }, [auditLogs]);
 
   // Derive session audit count for Auditor/Supervisor
   const sessionAuditedCount = useMemo(() => {
-    return auditLogs.length > 0 ? auditLogs.length : 87;
-  }, [auditLogs]);
+    return auditLogs.length > 0 ? auditLogs.length : kpis.auditados;
+  }, [auditLogs, kpis.auditados]);
 
   // Derive last scanned item description
   const lastScannedItem = useMemo(() => {
     if (auditLogs.length > 0) {
       return auditLogs[0].des_articulo;
     }
-    return "Paracetamol 500mg";
+    return "Sin registros en esta sesión";
   }, [auditLogs]);
 
   const today = new Intl.DateTimeFormat("es-ES", {
@@ -227,7 +227,7 @@ export default function DashboardPage() {
                     {sessionAuditedCount}
                   </div>
                   <div className="text-sm text-slate-500 mb-4">
-                    Desde 08:30 AM
+                    Sesión diaria activa
                   </div>
                   <div className="w-full border-t border-slate-100 pt-3 mt-auto">
                     <p className="text-xs text-slate-500 truncate" title={`Último escaneado: ${lastScannedItem}`}>

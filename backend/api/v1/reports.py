@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Optional
 
-from backend.api.dependencies.auth import RoleChecker
+from backend.api.dependencies.auth import RoleChecker, extract_tenant_id
 from backend.api.dependencies.services import (
     get_daily_inventory_balance_report_service,
     get_goods_received_report_service,
@@ -64,7 +64,7 @@ async def get_shrinkage_report(
             detail="start_date cannot be after end_date",
         )
 
-    tenant_id = str(claims.get("tenant_id", "1"))
+    tenant_id = str(extract_tenant_id(claims))
     filters = ShrinkageReportFilters(
         start_date=start_date,
         end_date=end_date,
@@ -112,7 +112,7 @@ async def get_goods_received_report(
             detail="start_date cannot be after end_date",
         )
 
-    tenant_id = str(claims.get("tenant_id", "1"))
+    tenant_id = str(extract_tenant_id(claims))
     filters = GoodsReceivedReportFilters(
         start_date=start_date,
         end_date=end_date,
@@ -154,7 +154,7 @@ async def get_daily_inventory_balance_report(
             detail="start_date cannot be after end_date",
         )
 
-    tenant_id = str(claims.get("tenant_id", "1"))
+    tenant_id = str(extract_tenant_id(claims))
     filters = DailyInventoryBalanceFilters(
         start_date=start_date,
         end_date=end_date,

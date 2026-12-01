@@ -66,7 +66,7 @@ export interface ApiAuditEntryResult {
   tipo_accion: TipoAccion;
   cantidad_afectada: number;
   audit_quantity: number;
-  monto_valorizado: string | number;
+  monto_valorizado?: string | number;
   audit_id?: number | null;
 }
 

@@ -15,6 +15,12 @@ from backend.app.movements.services import AuditService
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def clean_overrides():
+    yield
+    app.dependency_overrides.clear()
+
+
 @pytest.fixture
 def mock_search_service():
     return AsyncMock(spec=ArticleSearchService)
@@ -90,6 +96,7 @@ def test_get_stock_position_auditor_hides_cost(mock_search_service, mock_audit_s
         "sub": "auditor@example.com",
         "role": "auditor",
         "tenant_id": "1",
+        "branch_id": 1,
         "id_usuario": 2,
     }
 
@@ -177,14 +184,10 @@ def test_get_stock_position_alphanumeric_tenant(
     app.dependency_overrides[get_audit_service] = lambda: mock_audit_service
 
     client = TestClient(app)
-    # Query without branch/deposito parameters, testing that string tenant_id does not
-    # throw ValueError
+    # Non-numeric tenant_id claim is rejected with 401 per S2 (no silent fallback)
     response = client.get("/api/v1/stock/position?id_articulo=1042")
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["id_sucursal"] == 1
-    assert data["id_deposito"] == 1
+    assert response.status_code == 401
 
     app.dependency_overrides.clear()
 
@@ -198,7 +201,7 @@ def test_post_single_audit_endpoint(mock_audit_service):
         "sub": "auditor@example.com",
         "role": "auditor",
         "tenant_id": "1",
-        "branch_id": 1,
+        "branch_id": 3,
         "id_usuario": 5,
     }
 
@@ -232,6 +235,7 @@ def test_post_single_audit_endpoint(mock_audit_service):
     assert data["client_uuid"] == "uuid-123"
     assert data["audit_id"] == 42
     assert data["delta_stock"] == -10
+    assert "monto_valorizado" not in data
 
     app.dependency_overrides.clear()
 
@@ -281,6 +285,7 @@ def test_post_batch_audit_endpoint(mock_audit_service):
         "sub": "auditor@example.com",
         "role": "auditor",
         "tenant_id": "1",
+        "branch_id": 1,
         "user_id": 5,
     }
 
@@ -428,7 +433,7 @@ def test_post_single_audit_preserves_explicit_ids(mock_audit_service):
         "sub": "auditor@example.com",
         "role": "auditor",
         "tenant_id": "1",
-        "branch_id": 1,
+        "branch_id": 3,
         "id_usuario": 5,
     }
 
@@ -522,7 +527,7 @@ def test_post_batch_audit_defaults_omitted_deposit_and_branch(mock_audit_service
                     "stock_fisico_contado": 95,
                 },
                 {
-                    "id_sucursal": 5,
+                    "id_sucursal": 4,
                     "id_deposito": 3,
                     "id_articulo": "1043",
                     "stock_fisico_contado": 50,
@@ -538,7 +543,7 @@ def test_post_batch_audit_defaults_omitted_deposit_and_branch(mock_audit_service
     assert len(effective_batch.items) == 2
     assert effective_batch.items[0].id_sucursal == 4
     assert effective_batch.items[0].id_deposito == 1
-    assert effective_batch.items[1].id_sucursal == 5
+    assert effective_batch.items[1].id_sucursal == 4
     assert effective_batch.items[1].id_deposito == 3
 
     app.dependency_overrides.clear()

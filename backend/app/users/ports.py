@@ -59,3 +59,20 @@ class UserRepositoryPort(ABC):
         Update the assigned roles of a user within a tenant.
         """
         pass
+
+    async def exists_by_email_globally(self, email: str) -> bool:
+        """Check whether an email already exists across any tenant."""
+        raise NotImplementedError
+
+    async def create_user(
+        self,
+        tenant_id: int,
+        first_name: str,
+        last_name: str,
+        email: str,
+        password_hash: str,
+        role: UserRole,
+        branch_id: Optional[int],
+    ) -> User:
+        """Persist a new active user with a single assigned role."""
+        raise NotImplementedError

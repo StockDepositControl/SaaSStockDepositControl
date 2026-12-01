@@ -27,12 +27,17 @@ class StockRepositoryPort(ABC):
 
     @abstractmethod
     async def get_stock_positions_batch(
-        self, deposit_id: int, article_ids: List[str]
+        self,
+        deposit_id: int,
+        article_ids: List[str],
+        tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Dict[str, int]:
         """
         Retrieves current stock positions (stock_real) for multiple articles in a
         specific deposit.
-        Automatically filters by ContextVar(tenant_id, branch_id).
+        Uses explicit tenant_id and branch_id when provided (falling back to
+        ContextVar only when omitted).
         Returns a mapping of {id_articulo: stock_real}.
         """
         pass
@@ -78,20 +83,29 @@ class AuditRepositoryPort(ABC):
 
     @abstractmethod
     async def get_latest_audit_record(
-        self, tenant_id: int, id_sucursal: int, id_deposito: int, id_articulo: str
+        self,
+        tenant_id: int,
+        id_sucursal: int,
+        id_deposito: int,
+        id_articulo: str,
+        session_id: Optional[int] = None,
     ) -> Optional[AuditRecord]:
         """
-        Retrieves the most recent audit record for an article in a specific deposit.
+        Retrieves the most recent audit record for an article in a specific deposit,
+        optionally scoped to a specific WorkSession.
         """
         pass
 
     @abstractmethod
     async def get_latest_audits_for_articles(
-        self, session_id: int, article_ids: List[str]
+        self,
+        session_id: int,
+        article_ids: List[str],
+        deposit_id: Optional[int] = None,
     ) -> Dict[str, int]:
         """
         Retrieves the latest audit quantity for multiple articles within a specific
-        session.
+        session (and deposit when provided).
         Returns a mapping of {id_articulo: audit_quantity}.
         """
         pass

@@ -22,6 +22,12 @@ migrate() {
     alembic -c "backend/migrations/$2" upgrade head
 }
 
+# Fail-closed guard: never risk running Alembic DDL against an external ERP db_articles.
+if [ -n "${ARTICLES_DATABASE_URL:-}" ] && [ "${RUN_MIGRATIONS_ARTICLES:-true}" != "false" ]; then
+    echo "ERROR: ARTICLES_DATABASE_URL is set but RUN_MIGRATIONS_ARTICLES is not explicitly 'false'. Refusing to start." >&2
+    exit 1
+fi
+
 # RUN_MIGRATIONS is the master switch; the per-database switches only narrow it.
 # Set RUN_MIGRATIONS_ARTICLES=false when db_articles is an external read-only DB.
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then

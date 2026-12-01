@@ -41,7 +41,7 @@ class MockAuditRepo:
         self.created_records = []
 
     async def get_latest_audit_record(
-        self, tenant_id, id_sucursal, id_deposito, id_articulo
+        self, tenant_id, id_sucursal, id_deposito, id_articulo, session_id=None
     ):
         return self.latest_record
 
@@ -127,6 +127,11 @@ async def test_stock_lookup_uses_audit():
 class MockWorkSessionService:
     async def get_active_session_id(self, branch_id):
         return 1
+
+    async def get_or_create_active_session(self, tenant_id, branch_id, current_dt=None):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(session_id=1)
 
 
 @pytest.mark.asyncio

@@ -6,6 +6,7 @@ from backend.adapters.repositories.models.analytics import WorkSession as WorkSe
 from backend.app.work_sessions.models import WorkSession, WorkSessionCreate
 from backend.app.work_sessions.ports import WorkSessionRepositoryPort
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 
@@ -70,6 +71,18 @@ class SQLAlchemyWorkSessionRepository(WorkSessionRepositoryPort):
                 status=session.status,
             )
             db_session.add(new_orm)
-            await db_session.commit()
+            try:
+                await db_session.commit()
+            except IntegrityError:
+                await db_session.rollback()
+                # A concurrent request created the session first; reuse it.
+                existing = await self.get_active_session(
+                    tenant_id=session.tenant_id,
+                    branch_id=session.branch_id,
+                    target_date=session.opened_at,
+                )
+                if existing is None:
+                    raise
+                return existing
             await db_session.refresh(new_orm)
             return self._to_domain(new_orm)

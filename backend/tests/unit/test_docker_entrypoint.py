@@ -153,3 +153,36 @@ def test_other_commands_are_exec_untouched_without_migrations(sandbox):
 
     assert result.returncode == 0
     assert calls == ["custom-cmd --flag x"]
+
+
+ARTICLES_URL = "mysql+aiomysql://ro:pw@erp.local:3306/db_articles"
+
+
+@pytest.mark.parametrize("articles_switch", [None, "true"])
+def test_external_articles_url_without_explicit_false_refuses_to_start(
+    sandbox, articles_switch
+):
+    env = {"ARTICLES_DATABASE_URL": ARTICLES_URL}
+    if articles_switch is not None:
+        env["RUN_MIGRATIONS_ARTICLES"] = articles_switch
+
+    result, calls = run_entrypoint(sandbox, "serve", env=env)
+
+    assert result.returncode != 0
+    assert "RUN_MIGRATIONS_ARTICLES" in result.stderr
+    assert calls == []
+
+
+def test_external_articles_url_with_false_skips_articles_migrations(sandbox):
+    result, calls = run_entrypoint(
+        sandbox,
+        "serve",
+        env={
+            "ARTICLES_DATABASE_URL": ARTICLES_URL,
+            "RUN_MIGRATIONS_ARTICLES": "false",
+        },
+    )
+
+    assert result.returncode == 0
+    assert calls[:2] == MIGRATIONS[1:]
+    assert calls[2].startswith("uvicorn backend.api.main:app")

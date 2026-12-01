@@ -7,6 +7,7 @@ import {
   DashboardKPIsBase,
   DashboardKPIsAdmin,
   MockUser,
+  CreateUserInput,
   ArticleCatalogQuery,
   PaginatedArticlesResult,
   ArticleFamily,
@@ -56,6 +57,11 @@ export interface DataClientPort {
   registerAudit(entry: AuditEntry): Promise<AuditResult>;
 
   /**
+   * Retrieves authoritative theoretical stock position for an article in the active deposit.
+   */
+  getStockPosition?(articleId: string): Promise<{ stock_real: number } | null>;
+
+  /**
    * Retrieves live computed KPIs according to the role.
    */
   getKPIs(role?: UserRole): Promise<DashboardKPIsBase | DashboardKPIsAdmin>;
@@ -79,6 +85,11 @@ export interface DataClientPort {
    * Retrieves list of all organization users.
    */
   getUsers(includeInactive?: boolean): Promise<MockUser[]>;
+
+  /**
+   * Creates a new active user in the administrator's organization.
+   */
+  createUser(input: CreateUserInput): Promise<MockUser>;
 
   /**
    * Toggles activation status for a user.

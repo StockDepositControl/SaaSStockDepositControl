@@ -1,7 +1,8 @@
 import math
+import os
 from typing import Any, List, Optional, Union
 
-from backend.api.dependencies.auth import get_current_user_claims
+from backend.api.dependencies.auth import extract_tenant_id, get_current_user_claims
 from backend.api.dependencies.services import (
     get_article_catalog_orchestrator,
     get_article_search_service,
@@ -11,22 +12,17 @@ from backend.app.articles.models import ArticuloAdminOut, ArticuloPublicOut, Fam
 from backend.app.articles.orchestrator import ArticleCatalogOrchestrator
 from backend.app.articles.services import ArticleSearchService
 from backend.app.work_sessions.services import WorkSessionService
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query
 
 router = APIRouter()
 
 
-def _tenant_id_from_claims(claims: dict) -> int:
-    """Returns the numeric tenant_id claim (defaulting to 1 when absent, per spec
-    section 4.4). A present but null or non-numeric claim is rejected with 401 so a
-    malformed token is never attached to another tenant's data."""
+def _default_deposit_id() -> int:
     try:
-        return int(claims.get("tenant_id", 1))
-    except (TypeError, ValueError):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid tenant claim",
-        )
+        val = int(os.getenv("DEFAULT_DEPOSIT_ID", "1"))
+        return val if val >= 1 else 1
+    except ValueError:
+        return 1
 
 
 @router.get(
@@ -44,8 +40,8 @@ async def search_articles(
         min_length=1,
         description="Search query string (Article ID, barcode, or name token)",
     ),
-    id_deposito: int = Query(
-        1, ge=1, description="Deposit/Warehouse ID for stock resolution"
+    id_deposito: Optional[int] = Query(
+        None, ge=1, description="Deposit/Warehouse ID for stock resolution"
     ),
     claims: dict = Depends(get_current_user_claims),
     orchestrator: ArticleCatalogOrchestrator = Depends(
@@ -56,7 +52,7 @@ async def search_articles(
     """
     Search articles catalog enriched with effective stock.
     """
-    tenant_id = _tenant_id_from_claims(claims)
+    tenant_id = extract_tenant_id(claims)
     branch_id = claims.get("branch_id") or 1
 
     session = await work_session_service.get_or_create_active_session(
@@ -64,7 +60,7 @@ async def search_articles(
     )
     results = await orchestrator.search_and_enrich_articles(
         query=query,
-        deposit_id=id_deposito,
+        deposit_id=id_deposito if id_deposito is not None else _default_deposit_id(),
         active_session_id=session.session_id,
         tenant_id=tenant_id,
     )
@@ -89,8 +85,8 @@ async def search_articles(
 async def list_articles(
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     limit: int = Query(50, ge=1, le=200, description="Items per page"),
-    id_deposito: int = Query(
-        1, ge=1, description="Deposit/Warehouse ID for stock resolution"
+    id_deposito: Optional[int] = Query(
+        None, ge=1, description="Deposit/Warehouse ID for stock resolution"
     ),
     search: Optional[str] = Query(None, description="Search term filter"),
     id_familia: Optional[str] = Query(None, description="Family ID filter"),
@@ -102,7 +98,7 @@ async def list_articles(
     ),
     work_session_service: WorkSessionService = Depends(get_work_session_service),
 ) -> dict:
-    tenant_id = _tenant_id_from_claims(claims)
+    tenant_id = extract_tenant_id(claims)
     branch_id = claims.get("branch_id") or 1
 
     session = await work_session_service.get_or_create_active_session(
@@ -115,7 +111,7 @@ async def list_articles(
         id_familia=id_familia,
         id_grupo=id_grupo,
         fue_auditado=fue_auditado,
-        deposit_id=id_deposito,
+        deposit_id=id_deposito if id_deposito is not None else _default_deposit_id(),
         active_session_id=session.session_id,
         tenant_id=tenant_id,
     )
@@ -167,8 +163,8 @@ async def list_families(
 )
 async def get_article(
     id_articulo: str = Path(..., description="Article code"),
-    id_deposito: int = Query(
-        1, ge=1, description="Deposit/Warehouse ID for stock resolution"
+    id_deposito: Optional[int] = Query(
+        None, ge=1, description="Deposit/Warehouse ID for stock resolution"
     ),
     claims: dict = Depends(get_current_user_claims),
     orchestrator: ArticleCatalogOrchestrator = Depends(
@@ -176,15 +172,15 @@ async def get_article(
     ),
     work_session_service: WorkSessionService = Depends(get_work_session_service),
 ) -> Any:
-    tenant_id = _tenant_id_from_claims(claims)
-    branch_id = claims.get("branch_id", 1)
+    tenant_id = extract_tenant_id(claims)
+    branch_id = claims.get("branch_id") or 1
 
     session = await work_session_service.get_or_create_active_session(
         tenant_id=tenant_id, branch_id=branch_id
     )
     article = await orchestrator.get_enriched_article(
         id_articulo=id_articulo,
-        deposit_id=id_deposito,
+        deposit_id=id_deposito if id_deposito is not None else _default_deposit_id(),
         active_session_id=session.session_id,
         tenant_id=tenant_id,
     )

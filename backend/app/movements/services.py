@@ -38,11 +38,25 @@ class StockLookupService:
         self.audit_repository = audit_repository
 
     async def get_effective_stock(
-        self, tenant_id: int, id_sucursal: int, id_deposito: int, id_articulo: str
+        self,
+        tenant_id: int,
+        id_sucursal: int,
+        id_deposito: int,
+        id_articulo: str,
+        session_id: Optional[int] = None,
     ) -> StockLookupResult:
-        latest_audit = await self.audit_repository.get_latest_audit_record(
-            tenant_id, id_sucursal, id_deposito, id_articulo
-        )
+        if session_id is not None:
+            latest_audit = await self.audit_repository.get_latest_audit_record(
+                tenant_id,
+                id_sucursal,
+                id_deposito,
+                id_articulo,
+                session_id=session_id,
+            )
+        else:
+            latest_audit = await self.audit_repository.get_latest_audit_record(
+                tenant_id, id_sucursal, id_deposito, id_articulo
+            )
         if latest_audit:
             return StockLookupResult(
                 id_articulo=id_articulo,
@@ -70,6 +84,8 @@ class StockLookupService:
         article_ids: List[str],
         deposit_id: int,
         active_session_id: Optional[int] = None,
+        tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Dict[str, int]:
         """
         Resolves effective stock positions in batch for a list of articles in a deposit.
@@ -83,16 +99,24 @@ class StockLookupService:
         audit_map: Dict[str, int] = {}
         if active_session_id:
             audit_map = await self.audit_repository.get_latest_audits_for_articles(
-                session_id=active_session_id, article_ids=article_ids
+                session_id=active_session_id,
+                article_ids=article_ids,
+                deposit_id=deposit_id,
             )
 
         remaining_ids = [aid for aid in article_ids if aid not in audit_map]
 
         stock_map: Dict[str, int] = {}
         if remaining_ids:
-            stock_map = await self.stock_repository.get_stock_positions_batch(
-                deposit_id=deposit_id, article_ids=remaining_ids
-            )
+            kwargs: Dict[str, object] = {
+                "deposit_id": deposit_id,
+                "article_ids": remaining_ids,
+            }
+            if tenant_id is not None:
+                kwargs["tenant_id"] = tenant_id
+            if branch_id is not None:
+                kwargs["branch_id"] = branch_id
+            stock_map = await self.stock_repository.get_stock_positions_batch(**kwargs)
 
         return {**stock_map, **audit_map}
 
@@ -185,12 +209,25 @@ class AuditService:
                 "Branch ID (id_sucursal) and Deposit ID (id_deposito) are required."
             )
 
-        # 1. Retrieve stock position using lookup service
+        # 1. Resolve (or auto-open) today's branch-scoped WorkSession in APP_TIMEZONE
+        active_session = await self.work_session_service.get_or_create_active_session(
+            tenant_id=tenant_id,
+            branch_id=id_sucursal,
+            current_dt=scan_timestamp,
+        )
+        if active_session is None:
+            raise NoActiveWorkSessionError(
+                f"No active work session found for branch '{id_sucursal}'."
+            )
+        session_id = active_session.session_id
+
+        # 2. Retrieve effective stock position scoped to today's active session
         stock_lookup = await self.stock_lookup_service.get_effective_stock(
             tenant_id=tenant_id_int,
             id_sucursal=id_sucursal,
             id_deposito=id_deposito,
             id_articulo=entry.id_articulo,
+            session_id=session_id,
         )
 
         # 2. Retrieve article catalog data (cost and family) via ArticleRepositoryPort
@@ -236,17 +273,7 @@ class AuditService:
             default_vat_rate=self.default_vat_rate,
         )
 
-        # 5. Retrieve active work session ID or raise domain exception
-        active_session_id = await self.work_session_service.get_active_session_id(
-            id_sucursal
-        )
-        if active_session_id is None:
-            raise NoActiveWorkSessionError(
-                f"No active work session found for branch '{id_sucursal}'."
-            )
-        session_id = active_session_id
-
-        # 6. Persist audit record in db_analytics (db_articles remains untouched)
+        # 5. Persist audit record in db_analytics (db_articles remains untouched)
         record_to_create = AuditRecordCreate(
             session_id=session_id,
             tenant_id=tenant_id,

@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useDataClient } from "@/lib/hooks/useDataClient";
 import { DemoShell } from "@/components/layout/DemoShell";
-import { UserRole, MockUser } from "@/lib/types/domain";
+import { UserRole, MockUser, CreateUserInput } from "@/lib/types/domain";
+import { CreateUserModal } from "@/components/users/CreateUserModal";
 import { AlertCircle, Plus, MinusCircle, Check, Info, AlertTriangle, X } from "lucide-react";
 
 export default function UsersPage() {
@@ -13,6 +14,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState<MockUser[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -92,11 +94,11 @@ export default function UsersPage() {
       .toUpperCase();
   };
 
-  const getMockLastActive = (isActive: boolean, role: UserRole) => {
-    if (!isActive) return "Última vez: 14/07/2026";
-    if (role === UserRole.ADMINISTRADOR) return "Última vez: Hoy, 09:14";
-    if (role === UserRole.SUPERVISOR) return "Última vez: Hoy, 07:30";
-    return "Última vez: Ayer, 17:45";
+  const handleCreateUser = async (input: CreateUserInput): Promise<MockUser> => {
+    const created = await client.createUser(input);
+    const refreshed = await client.getUsers(true);
+    setUsers(refreshed);
+    return created;
   };
 
   return (
@@ -112,12 +114,22 @@ export default function UsersPage() {
             </p>
           </div>
           {isAdmin && (
-            <button className="flex items-center gap-2 bg-[#1a56db] hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium transition-colors shadow-sm">
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="flex items-center gap-2 bg-[#1a56db] hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium transition-colors shadow-sm"
+            >
               <Plus className="w-5 h-5" />
               <span>Nuevo Usuario</span>
             </button>
           )}
         </div>
+
+        <CreateUserModal
+          isOpen={isCreateModalOpen}
+          onClose={() => setIsCreateModalOpen(false)}
+          onCreate={handleCreateUser}
+        />
 
         {actionError && (
           <div
@@ -230,7 +242,7 @@ export default function UsersPage() {
                                     )}
                                   </div>
                                   <div className="text-xs text-slate-400 mt-0.5">
-                                    {getMockLastActive(isActive, u.role)}
+                                    {u.branch_id != null ? `Sucursal #${u.branch_id}` : "Sin sucursal asignada"}
                                   </div>
                                 </div>
                               </div>

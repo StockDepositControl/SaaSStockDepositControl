@@ -94,6 +94,7 @@ class ArticleCatalogOrchestrator:
         deposit_id: int = 1,
         active_session_id: Optional[int] = None,
         tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Tuple[List[Articulo], int]:
         """
         Orchestrates:
@@ -121,10 +122,17 @@ class ArticleCatalogOrchestrator:
 
         article_ids = [art.id_articulo for art in articles]
 
+        stock_kwargs: Dict[str, object] = {
+            "article_ids": article_ids,
+            "deposit_id": deposit_id,
+            "active_session_id": active_session_id,
+        }
+        if tenant_id is not None:
+            stock_kwargs["tenant_id"] = tenant_id
+        if branch_id is not None:
+            stock_kwargs["branch_id"] = branch_id
         stock_map = await self.stock_lookup_service.get_effective_stocks_batch(
-            article_ids=article_ids,
-            deposit_id=deposit_id,
-            active_session_id=active_session_id,
+            **stock_kwargs
         )
 
         auditor_names = await self._resolve_auditor_names(
@@ -143,6 +151,7 @@ class ArticleCatalogOrchestrator:
         deposit_id: int = 1,
         active_session_id: Optional[int] = None,
         tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> Articulo:
         """
         Orchestrates:
@@ -159,10 +168,17 @@ class ArticleCatalogOrchestrator:
             active_session_id=active_session_id,
         )
 
+        stock_kwargs: Dict[str, object] = {
+            "article_ids": [id_articulo],
+            "deposit_id": deposit_id,
+            "active_session_id": active_session_id,
+        }
+        if tenant_id is not None:
+            stock_kwargs["tenant_id"] = tenant_id
+        if branch_id is not None:
+            stock_kwargs["branch_id"] = branch_id
         stock_map = await self.stock_lookup_service.get_effective_stocks_batch(
-            article_ids=[id_articulo],
-            deposit_id=deposit_id,
-            active_session_id=active_session_id,
+            **stock_kwargs
         )
 
         auditor_names = await self._resolve_auditor_names(
@@ -177,6 +193,7 @@ class ArticleCatalogOrchestrator:
         deposit_id: int = 1,
         active_session_id: Optional[int] = None,
         tenant_id: Optional[int] = None,
+        branch_id: Optional[int] = None,
     ) -> List[Articulo]:
         """
         Orchestrates:
@@ -197,10 +214,17 @@ class ArticleCatalogOrchestrator:
 
         article_ids = [art.id_articulo for art in articles]
 
+        stock_kwargs: Dict[str, object] = {
+            "article_ids": article_ids,
+            "deposit_id": deposit_id,
+            "active_session_id": active_session_id,
+        }
+        if tenant_id is not None:
+            stock_kwargs["tenant_id"] = tenant_id
+        if branch_id is not None:
+            stock_kwargs["branch_id"] = branch_id
         stock_map = await self.stock_lookup_service.get_effective_stocks_batch(
-            article_ids=article_ids,
-            deposit_id=deposit_id,
-            active_session_id=active_session_id,
+            **stock_kwargs
         )
         auditor_names = await self._resolve_auditor_names(
             article_ids, active_session_id, tenant_id

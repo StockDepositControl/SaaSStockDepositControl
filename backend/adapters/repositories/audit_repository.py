@@ -70,7 +70,7 @@ class SQLAlchemyAuditRepository(AuditRepositoryPort):
             return AuditRecord(
                 audit_id=orm_record.audit_id,
                 session_id=orm_record.session_id,
-                tenant_id=orm_record.tenant_id,
+                tenant_id=str(orm_record.tenant_id),
                 branch_id=orm_record.branch_id,
                 warehouse_id=orm_record.warehouse_id or record.warehouse_id,
                 article_code=orm_record.article_code,
@@ -98,19 +98,28 @@ class SQLAlchemyAuditRepository(AuditRepositoryPort):
             return result.scalar_one_or_none() is not None
 
     async def get_latest_audit_record(
-        self, tenant_id: int, id_sucursal: int, id_deposito: int, id_articulo: str
+        self,
+        tenant_id: int,
+        id_sucursal: int,
+        id_deposito: int,
+        id_articulo: str,
+        session_id: Optional[int] = None,
     ) -> Optional[AuditRecord]:
         async with self.session_factory() as session:
             numeric_tenant_id = tenant_id
 
+            conditions = [
+                AuditRecordORM.tenant_id == numeric_tenant_id,
+                AuditRecordORM.branch_id == id_sucursal,
+                AuditRecordORM.warehouse_id == id_deposito,
+                AuditRecordORM.article_code == id_articulo,
+            ]
+            if session_id is not None:
+                conditions.append(AuditRecordORM.session_id == session_id)
+
             stmt = (
                 select(AuditRecordORM)
-                .where(
-                    AuditRecordORM.tenant_id == numeric_tenant_id,
-                    AuditRecordORM.branch_id == id_sucursal,
-                    AuditRecordORM.warehouse_id == id_deposito,
-                    AuditRecordORM.article_code == id_articulo,
-                )
+                .where(*conditions)
                 .order_by(AuditRecordORM.scan_timestamp.desc())
                 .limit(1)
             )
@@ -123,7 +132,7 @@ class SQLAlchemyAuditRepository(AuditRepositoryPort):
             return AuditRecord(
                 audit_id=orm_record.audit_id,
                 session_id=orm_record.session_id,
-                tenant_id=orm_record.tenant_id,
+                tenant_id=str(orm_record.tenant_id),
                 branch_id=orm_record.branch_id,
                 warehouse_id=orm_record.warehouse_id or id_deposito,
                 article_code=orm_record.article_code,
@@ -140,7 +149,10 @@ class SQLAlchemyAuditRepository(AuditRepositoryPort):
             )
 
     async def get_latest_audits_for_articles(
-        self, session_id: int, article_ids: List[str]
+        self,
+        session_id: int,
+        article_ids: List[str],
+        deposit_id: Optional[int] = None,
     ) -> Dict[str, int]:
         if not article_ids:
             return {}
@@ -155,12 +167,16 @@ class SQLAlchemyAuditRepository(AuditRepositoryPort):
                 .label("rn")
             )
 
+            conditions = [
+                AuditRecordORM.session_id == session_id,
+                AuditRecordORM.article_code.in_(article_ids),
+            ]
+            if deposit_id is not None:
+                conditions.append(AuditRecordORM.warehouse_id == deposit_id)
+
             subq = (
                 select(AuditRecordORM.article_code, AuditRecordORM.audit_quantity, rn)
-                .where(
-                    AuditRecordORM.session_id == session_id,
-                    AuditRecordORM.article_code.in_(article_ids),
-                )
+                .where(*conditions)
                 .subquery()
             )
 

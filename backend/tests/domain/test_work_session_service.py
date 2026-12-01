@@ -43,7 +43,8 @@ class MockWorkSessionRepository(WorkSessionRepositoryPort):
 
 
 @pytest.mark.asyncio
-async def test_get_or_create_active_session_creates_new():
+async def test_get_or_create_active_session_creates_new(monkeypatch):
+    monkeypatch.setenv("APP_TIMEZONE", "UTC")
     repo = MockWorkSessionRepository()
     service = WorkSessionService(repository=repo)
 
