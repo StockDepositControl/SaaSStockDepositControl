@@ -14,6 +14,10 @@ x-backend-env: &backend-env
   # Production by default: SECRET_KEY must be set (validated by the backend lifespan).
   ENVIRONMENT: ${ENVIRONMENT:-production}
   SECRET_KEY: ${SECRET_KEY:-}
+  ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+  APP_TIMEZONE: ${APP_TIMEZONE:-America/Argentina/Buenos_Aires}
+  DEFAULT_DEPOSIT_ID: ${DEFAULT_DEPOSIT_ID:-1}
+  CORS_ORIGINS: ${CORS_ORIGINS:-}
   DATABASE_URL: ${DATABASE_URL:-}
   ARTICLES_DATABASE_URL: ${ARTICLES_DATABASE_URL:-}
   USERS_DATABASE_URL: ${USERS_DATABASE_URL:-}
@@ -22,6 +26,9 @@ x-backend-env: &backend-env
   DB_PORT: ${DB_PORT:-3306}
   DB_USER: ${DB_USER:-app_user}
   DB_PASSWORD: ${DB_PASSWORD:-}
+  DB_NAME_ARTICLES: ${DB_NAME_ARTICLES:-db_articles}
+  DB_NAME_USERS: ${DB_NAME_USERS:-db_users}
+  DB_NAME_ANALYTICS: ${DB_NAME_ANALYTICS:-db_analytics}
   DB_SSL_MODE: ${DB_SSL_MODE:-disable}
   DB_SSL_CA: ${DB_SSL_CA:-}
   RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}

@@ -171,3 +171,40 @@ For remote or multi-branch access without opening router ports, add the Cloudfla
 | App shows "No se pudo conectar con el servidor." | Same Wi-Fi as the server, correct LAN IP and port, host firewall allows the port, URL starts with `http://`. |
 | Browser scanner cannot open the camera | Expected over plain HTTP: use the mobile app, or the HTTPS tunnel hostname. |
 | `deploy.sh` says `SERVER_NAME=... needs ports 80/443` | Keep `SERVER_NAME=:8080` on the LAN; a domain needs `COMPOSE_FILE=docker-compose.yml:docker-compose.public.yml` (README section 2). |
+
+
+---
+
+## Single-Branch Pilot Bootstrap (Production)
+
+Do **not** run `backend/scripts/seed.py` against a real pharmacy database (`seed.py` deletes rows and seeds Faker demo data). Instead, after starting the stack with `RUN_MIGRATIONS_ARTICLES=false`, run the idempotent production bootstrap CLI (which never connects to `db_articles`):
+
+```bash
+export PILOT_ADMIN_PASSWORD="<strong-password-at-least-8-chars>"
+docker compose exec -e PILOT_ADMIN_PASSWORD backend \
+  python -m backend.scripts.bootstrap_pilot \
+    --tenant-id <ERP_ID_EMPRESA> \
+    --tenant-name "<Nombre de la Empresa>" \
+    --pharmacy-code "<CODIGO_FARMACIA>" \
+    --branch-id <ERP_ID_SUCURSAL> \
+    --branch-name "<Nombre de la Sucursal Piloto>" \
+    --admin-email "admin@empresa.com" \
+    --admin-password-env PILOT_ADMIN_PASSWORD
+```
+
+- Re-running the command is idempotent (`exit 0`).
+- Once logged in as `administrador`, create `supervisor` and `auditor` accounts from **Gestión de Personal → Nuevo Usuario** (`POST /api/v1/users`).
+
+---
+
+## In-Person Demo & \$0 HTTPS Web Camera Scanning
+
+Web browsers require a **Secure Context (HTTPS or `localhost`)** to open the camera for barcode scanning:
+
+1. **On your demo laptop (works 100% offline):** open `http://localhost:8080` — browsers treat `localhost` as a Secure Context so the webcam works without HTTPS or internet.
+2. **Scanning from a phone/tablet during an in-person demo (\$0, zero domain/account setup):** run a Cloudflare Quick Tunnel against the local Caddy proxy:
+   ```bash
+   docker run --rm --network host cloudflare/cloudflared:latest tunnel --url http://localhost:8080
+   ```
+   Copy the generated `https://<random>.trycloudflare.com` URL and open it on any phone (works over 4G/5G without joining the client's Wi-Fi).
+3. **Permanent branch server install:** deploy Docker on the branch's on-premise server and use either a **Cloudflare Named Tunnel** (`COMPOSE_PROFILES=with-db,tunnel` + `CLOUDFLARE_TUNNEL_TOKEN` on an enterprise subdomain) or **Tailscale HTTPS** (`tailscale serve`).

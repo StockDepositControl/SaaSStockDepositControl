@@ -54,8 +54,22 @@ check_env_file() {
         fi
     done < "${ENV_FILE}"
 
-    if [ -z "$(env_get SECRET_KEY)" ]; then
-        fail "SECRET_KEY is empty in .env."
+    local secret_key
+    secret_key="$(env_get SECRET_KEY)"
+    if [ -z "${secret_key}" ] \
+        || [ "${secret_key}" = "changeme" ] \
+        || [ "${secret_key}" = "changeme_secret_key" ] \
+        || [ "${secret_key}" = "secret" ] \
+        || [ "${#secret_key}" -lt 32 ]; then
+        fail "SECRET_KEY in .env is weak or shorter than 32 characters."
+        bad=1
+    fi
+
+    local articles_url articles_mig
+    articles_url="$(env_get ARTICLES_DATABASE_URL)"
+    articles_mig="$(env_get RUN_MIGRATIONS_ARTICLES)"
+    if [ -n "${articles_url}" ] && [ "${articles_mig}" != "false" ]; then
+        fail "ARTICLES_DATABASE_URL is set but RUN_MIGRATIONS_ARTICLES is not explicitly 'false' (refusing to risk external ERP schema)."
         bad=1
     fi
 
