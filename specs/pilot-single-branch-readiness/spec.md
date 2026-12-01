@@ -137,7 +137,7 @@ class UserCreateRequest(BaseModel):
   - **Given:** `APP_TIMEZONE=America/Argentina/Buenos_Aires` (`UTC-3`).
   - **When:** Calling `WorkSessionService.get_or_create_active_session(tenant_id=1, branch_id=1, current_dt=...)` at `2026-12-01T23:30:00Z` (`20:30` local) and at `2026-12-02T01:30:00Z` (`22:30` local), and then at `2026-12-02T03:05:00Z` (`00:05` local on Dec 2).
   - **Then:**
-    1. The first two calls return the **exact same** `WorkSession` with `opened_at = 2026-12-01 03:00:00` (naive UTC) and `closed_at = 2026-12-02 02:59:59.999999` (naive UTC).
+    1. The first two calls return the **exact same** `WorkSession` with `opened_at = 2026-12-01 03:00:00` (naive UTC) and `closed_at = 2026-12-02 02:59:59` (naive UTC, whole-second precision matching MariaDB `DATETIME`).
     2. The third call creates a **new** `WorkSession` for local date `2026-12-02` (`opened_at = 2026-12-02 03:00:00` UTC).
     3. Lookup queries filter by `tenant_id`, `branch_id`, and `opened_at <= now_utc <= closed_at`.
 
