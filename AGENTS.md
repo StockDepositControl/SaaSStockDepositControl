@@ -34,14 +34,6 @@ Monorepo: run each block from the directory shown.
 - **Build:** `npm run build`
 - **Dependency audit:** `npm audit --audit-level=high`
 
-### Frontend Mobile (`cd frontend-mobile`)
-
-No test or lint scripts exist; verification is typecheck + Expo health.
-
-- **Install / Setup:** `npm ci`
-- **Typecheck:** `npx tsc --noEmit`
-- **Health:** `npx expo-doctor`
-
 ### Infrastructure (repo root)
 
 - **Compose validation:** `docker compose config -q` (and per profile: `docker compose --profile with-db config -q`, `--profile demo`, `--profile tunnel`, plus `-f docker-compose.yml -f docker-compose.public.yml config -q`)
@@ -49,6 +41,29 @@ No test or lint scripts exist; verification is typecheck + Expo health.
 - **Dockerfile lint:** `hadolint backend/Dockerfile frontend-web/Dockerfile`
 - **Shell syntax:** `bash -n scripts/devops/deploy.sh scripts/devops/verify-local-package.sh docker/mariadb/01-init-dbs.sh`
 - **Secret scan:** `gitleaks detect --source . -v`
+
+## High-Risk Surfaces
+
+Touching **any** path or domain below automatically classifies the change as **Tier 3 (Critical)**:
+
+```globs
+backend/api/v1/auth.py
+backend/api/dependencies/auth.py
+backend/api/middlewares/tenant_auth.py
+backend/adapters/security/**
+backend/adapters/database/multi_tenant.py
+backend/migrations/**
+.github/workflows/**
+**/Dockerfile*
+docker/**
+docker-compose*.yml
+scripts/devops/**
+```
+
+- Authentication, authorization, RBAC financial field masking (`pcio_com_siva`, `monto_valorizado`, `applied_unit_cost`), multi-tenant isolation, and secret handling
+- Database migrations across `db_articles`, `db_users`, and `db_analytics`, schema changes, or destructive data transformations
+- Public API contracts (`/api/v1/*`) and shared configuration schemas
+- CI/CD pipelines, Dockerfiles, Compose manifests, Caddy ingress, and deployment scripts
 
 ## Structure
 
@@ -60,8 +75,7 @@ Document key directories and architectural boundaries:
 - `backend/migrations/`: Alembic, one config + versions dir per DB (`versions/`, `versions_users/`, `versions_analytics/`).
 - `backend/tests/`: `unit/`, `domain/`, `adapters/`, `api/`, `db/`, `reports/`.
 - `frontend-web/`: Next.js app (`app/`, `components/`, `lib/adapters/`).
-- `frontend-mobile/`: Expo / React Native app.
-- `shared/`: Code shared by web and mobile.
+- `shared/`: Shared design tokens consumed by `frontend-web/` (`@shared/*`).
 - `docker/`, `scripts/devops/`, `.github/`: Infrastructure and CI/CD.
 - `specs/`: Change specifications (`specs/<change>/{spec.md,tasks.md,handoff.md}`)
 - `docs/adr/`: Architectural Decision Records (`NNNN-<slug>.md`)
