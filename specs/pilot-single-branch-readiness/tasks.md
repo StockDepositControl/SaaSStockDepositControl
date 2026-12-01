@@ -23,7 +23,7 @@
   - [ ] RED tests written and observed failing for `S1` (`401` unauthenticated, `403` non-admin, tenant-scoped `GET /enterprises`, `403` `POST /enterprises`, cross-tenant `403` on enterprises & branches, `POST /branches` tenant match).
   - [ ] Minimal implementation passes GREEN with zero regressions.
 - **Verification Command:** `cd backend && pytest tests/api/test_enterprises_routes.py tests/api/test_branches_routes.py && ruff check . && ruff format --check .`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: b6857b5)`
 
 ---
 
@@ -47,7 +47,7 @@
   - [ ] RED tests written and observed failing for `S2` (cross-branch `403` on single audit & stock position, atomic `403` on mixed-branch batch, `401` on missing `tenant_id` claim, `403` on empty-role login, middleware `branch_id=None` leaves `sucursal_id=None`, explicit `(tenant_id, branch_id)` in `get_stock_positions_batch`).
   - [ ] Minimal implementation passes GREEN and preserves existing RBAC/masking tests.
 - **Verification Command:** `cd backend && pytest tests/api/ tests/unit/ && ruff check . && ruff format --check .`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: 1f44b2c)`
 
 ---
 
@@ -70,7 +70,7 @@
   - [ ] RED tests written and observed failing for `S3` (audit before dashboard visit lands in today's session; prior-day audit does not override fresh `db_articles.stock_real`; deposit filter isolates `warehouse_id`) and `S4` (`America/Argentina/Buenos_Aires` `23:30Z` & `01:30Z` share one UTC-bounded session; `03:05Z` opens next day).
   - [ ] Minimal implementation passes GREEN across full backend suite.
 - **Verification Command:** `cd backend && pytest && ruff check . && ruff format --check .`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: 6e4d88b)`
 
 ---
 
@@ -87,7 +87,7 @@
   - [ ] RED tests written and observed failing for `S5` (roles seeded, safe no-op downgrade, `bootstrap_pilot` upserts enterprise + branch + `record_tenants` + admin user, idempotent re-run exits `0`, zero calls to `db_articles`, exit codes `2`/`3`/`4`).
   - [ ] Minimal implementation passes GREEN.
 - **Verification Command:** `cd backend && pytest tests/db/test_bootstrap_pilot.py && ruff check . && ruff format --check .`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: b0d18b8)`
 
 ---
 
@@ -107,7 +107,7 @@
   - [ ] RED tests written and observed failing for `S6` backend (`201 Created` + login roundtrip, global case-insensitive `409 Conflict`, `403` non-admin, `404` invalid/cross-tenant branch, `400` when branch omitted and admin `branch_id=None`, zero new deps).
   - [ ] Minimal implementation passes GREEN.
 - **Verification Command:** `cd backend && pytest tests/api/test_users_routes.py && ruff check . && ruff format --check .`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: 103c211)`
 
 ---
 
@@ -130,7 +130,7 @@
   - [ ] RED Vitest tests written and observed failing for `tenant_id`/`branch_id` persistence in user context, `CreateUserModal` validation + submission + `409` error handling, and removal of hardcoded fake dashboard metrics and `getMockLastActive()`.
   - [ ] Minimal implementation passes GREEN.
 - **Verification Command:** `cd frontend-web && npm test && npx tsc --noEmit && npm run lint`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: 0e9ea65)`
 
 ---
 
@@ -151,7 +151,7 @@
   - [ ] RED Vitest tests written and observed failing for `/debug` calling `notFound()` in `NODE_ENV=production`, `/audit` using `/api/v1/stock/position` without hardcoded `id_deposito: 1`, and `"Exportar CSV"` generating valid RFC-4180 CSV.
   - [ ] Existing `lib/hooks/useCameraPermissions.test.ts` passes unchanged; `npm run build` succeeds.
 - **Verification Command:** `cd frontend-web && npm test && npx tsc --noEmit && npm run lint && npm run build`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: 3de1a9b)`
 
 ---
 
@@ -172,4 +172,4 @@
   - [ ] Shell verification tests confirm non-zero exit when: (a) `ARTICLES_DATABASE_URL` is set and `RUN_MIGRATIONS_ARTICLES` is unset or `true` (both `docker-entrypoint.sh` and `verify-local-package.sh`), (b) `MARIADB_APP_PASSWORD` is empty (`01-init-dbs.sh`), (c) `SECRET_KEY` is weak or `< 32` chars (`verify-local-package.sh`).
   - [ ] `local-onpremise-runbook.md` documents `bootstrap_pilot.py` and HTTPS camera scanning setup.
 - **Verification Command:** `docker compose config -q && docker compose --profile with-db config -q && docker compose --profile demo config -q && docker compose --profile tunnel config -q && docker compose -f docker-compose.yml -f docker-compose.public.yml config -q && bash -n scripts/devops/deploy.sh scripts/devops/verify-local-package.sh docker/mariadb/01-init-dbs.sh backend/docker-entrypoint.sh`
-- **Status:** `[ ] pending`
+- **Status:** `[x] done (commit: 0f40c6a)`

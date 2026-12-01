@@ -12,8 +12,8 @@
 
 - **Spec Status:** `Approved`
 - **Last Updated By:** `Antigravity`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1, T2, T3, T4, T5, T6, T7, T8`
+- **Completed Tasks:** `T1 (b6857b5), T2 (1f44b2c), T3 (6e4d88b), T4 (b0d18b8), T5 (103c211), T6 (0e9ea65), T7 (3de1a9b), T8 (0f40c6a)`
+- **Pending Tasks:** `Tier 3 adversarial diff review`
 
 ---
 
