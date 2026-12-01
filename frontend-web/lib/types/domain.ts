@@ -131,6 +131,15 @@ export interface MockUser {
   branch_id?: number | null;
 }
 
+export interface CreateUserInput {
+  first_name: string;
+  last_name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  branch_id?: number | null;
+}
+
 export interface UserSession {
   user: MockUser;
   token: string;

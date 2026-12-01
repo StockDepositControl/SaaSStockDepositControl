@@ -7,6 +7,7 @@ import {
   DashboardKPIsBase,
   DashboardKPIsAdmin,
   MockUser,
+  CreateUserInput,
   ArticleCatalogQuery,
   PaginatedArticlesResult,
   ArticleFamily,
@@ -79,6 +80,11 @@ export interface DataClientPort {
    * Retrieves list of all organization users.
    */
   getUsers(includeInactive?: boolean): Promise<MockUser[]>;
+
+  /**
+   * Creates a new active user in the administrator's organization.
+   */
+  createUser(input: CreateUserInput): Promise<MockUser>;
 
   /**
    * Toggles activation status for a user.

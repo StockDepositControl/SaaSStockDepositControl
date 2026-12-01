@@ -12,6 +12,7 @@ import {
   DashboardKPIsBase,
   DashboardKPIsAdmin,
   MockUser,
+  CreateUserInput,
   ArticleCatalogQuery,
   PaginatedArticlesResult,
   ArticleFamily,
@@ -449,6 +450,29 @@ export function MockDataProvider({
     setUsers(MOCK_USERS_SEED);
   }, []);
 
+  const createUser = useCallback(
+    async (input: CreateUserInput): Promise<MockUser> => {
+      const normalizedEmail = input.email.trim().toLowerCase();
+      if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+        throw new Error(`A user with email '${normalizedEmail}' already exists`);
+      }
+      const created: MockUser = {
+        id: String(Date.now()),
+        first_name: input.first_name.trim(),
+        last_name: input.last_name.trim(),
+        name: `${input.first_name.trim()} ${input.last_name.trim()}`,
+        email: normalizedEmail,
+        role: input.role,
+        branch_id: input.branch_id ?? currentUser?.branch_id ?? 1,
+        tenant_id: currentUser?.tenant_id ?? 1,
+        is_active: true,
+      };
+      setUsers((prev) => [...prev, created]);
+      return created;
+    },
+    [users, currentUser]
+  );
+
   const client: DataClientPort = useMemo(
     () => ({
       getArticulos,
@@ -462,6 +486,7 @@ export function MockDataProvider({
       getCurrentRole,
       setRole,
       getUsers,
+      createUser,
       updateUserStatus,
       updateUserRole,
       getCurrentUser,
@@ -482,6 +507,7 @@ export function MockDataProvider({
       getCurrentRole,
       setRole,
       getUsers,
+      createUser,
       updateUserStatus,
       updateUserRole,
       getCurrentUser,

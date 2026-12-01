@@ -93,6 +93,7 @@ export function ApiDataProvider({ children }: ApiDataProviderProps) {
       getCurrentRole: () => client.getCurrentRole(),
       setRole: (role) => client.setRole(role),
       getUsers: (includeInactive) => client.getUsers(includeInactive),
+      createUser: (input) => client.createUser(input),
       updateUserStatus: (userId, isActive) => client.updateUserStatus(userId, isActive),
       updateUserRole: (userId, role) => client.updateUserRole(userId, role),
       getCurrentUser: () => client.getCurrentUser(),

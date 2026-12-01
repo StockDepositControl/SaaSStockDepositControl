@@ -285,4 +285,31 @@ describe("DashboardPage (Integration with decoupled hooks)", () => {
     const auditLinks = container.querySelectorAll('main a[href="/audit"]');
     expect(auditLinks.length > 0).toBe(visible);
   });
+
+  it("never renders hardcoded fake metrics (28, 87, Paracetamol 500mg, Desde 08:30 AM) when logs are empty", () => {
+    mockUseDataClient.mockReturnValue({
+      currentUser: { id: "USR-2", name: "Operario Piloto", role: UserRole.AUDITOR },
+      currentRole: UserRole.AUDITOR,
+      logout: vi.fn(),
+    });
+    mockUseKPIs.mockReturnValue({
+      kpis: { ...baseKPIsFixture, auditados: 0 },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mockUseAuditLogs.mockReturnValue({
+      auditLogs: [],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<DashboardPage />);
+
+    expect(screen.queryByText("Paracetamol 500mg")).toBeNull();
+    expect(screen.queryByText(/Desde 08:30 AM/i)).toBeNull();
+    expect(screen.queryByText("28")).toBeNull();
+    expect(screen.queryByText("87")).toBeNull();
+  });
 });

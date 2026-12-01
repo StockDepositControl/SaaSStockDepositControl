@@ -8,6 +8,7 @@ import {
   DashboardKPIsBase,
   DashboardKPIsAdmin,
   MockUser,
+  CreateUserInput,
   ArticleCatalogQuery,
   PaginatedArticlesResult,
   ArticleFamily,
@@ -92,6 +93,8 @@ export class ApiDataClient implements DataClientPort {
       name: payload.sub.split("@")[0],
       role: mapRoleToUserRole(payload.role),
       badgeToken: token,
+      tenant_id: payload.tenant_id !== undefined ? Number(payload.tenant_id) : undefined,
+      branch_id: payload.branch_id !== undefined && payload.branch_id !== null ? Number(payload.branch_id) : null,
     };
     window.localStorage.setItem("auth_user", JSON.stringify(user));
     return user;
@@ -116,6 +119,8 @@ export class ApiDataClient implements DataClientPort {
       role: mapRoleToUserRole(payload.role),
       badgeToken: data.access_token,
       is_active: true,
+      tenant_id: payload.tenant_id !== undefined ? Number(payload.tenant_id) : undefined,
+      branch_id: payload.branch_id !== undefined && payload.branch_id !== null ? Number(payload.branch_id) : null,
     };
 
     if (typeof window !== "undefined" && window.localStorage) {
@@ -143,6 +148,18 @@ export class ApiDataClient implements DataClientPort {
       params: { include_inactive: includeInactive },
     });
     return (data || []).map(mapToDomainUser);
+  }
+
+  public async createUser(input: CreateUserInput): Promise<MockUser> {
+    const data = await this.http.post<ApiUserResponse>("/api/v1/users", {
+      first_name: input.first_name,
+      last_name: input.last_name,
+      email: input.email,
+      password: input.password,
+      role: input.role,
+      ...(input.branch_id != null ? { branch_id: input.branch_id } : {}),
+    });
+    return mapToDomainUser(data);
   }
 
   public async updateUserStatus(userId: string | number, isActive: boolean): Promise<MockUser> {
