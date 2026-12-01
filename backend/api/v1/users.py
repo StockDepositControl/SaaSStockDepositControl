@@ -2,9 +2,14 @@ from typing import List
 
 from backend.api.dependencies.auth import RoleChecker, extract_tenant_id
 from backend.api.dependencies.services import get_user_service
-from backend.app.users.models import UserResponse, UserRoleAssignment, UserStatusUpdate
+from backend.app.users.models import (
+    UserCreateRequest,
+    UserResponse,
+    UserRoleAssignment,
+    UserStatusUpdate,
+)
 from backend.app.users.services import UserService
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 router = APIRouter()
 
@@ -34,6 +39,42 @@ async def list_users(
         tenant_id=tenant_id, include_inactive=include_inactive
     )
     return [UserResponse.model_validate(u) for u in users]
+
+
+@router.post(
+    "",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create Organization User",
+    description=(
+        "Creates a new active user scoped to the administrator's tenant with a "
+        "single assigned role. Enforces global email uniqueness."
+    ),
+)
+async def create_user(
+    payload: UserCreateRequest,
+    claims: dict = Depends(require_admin),
+    user_service: UserService = Depends(get_user_service),
+) -> UserResponse:
+    tenant_id = extract_tenant_id(claims)
+    resolved_branch = (
+        payload.branch_id if payload.branch_id is not None else claims.get("branch_id")
+    )
+    if resolved_branch is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="branch_id is required when administrator has no default branch",
+        )
+    user = await user_service.create_user(
+        tenant_id=tenant_id,
+        first_name=payload.first_name,
+        last_name=payload.last_name,
+        email=payload.email,
+        password=payload.password,
+        role=payload.role,
+        branch_id=int(resolved_branch),
+    )
+    return UserResponse.model_validate(user)
 
 
 @router.patch(

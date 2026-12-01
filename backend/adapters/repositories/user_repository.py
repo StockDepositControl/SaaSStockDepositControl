@@ -7,7 +7,7 @@ from backend.adapters.repositories.models import User as UserORM
 from backend.app.exceptions import EntityNotFoundException
 from backend.app.users.models import User, UserRole
 from backend.app.users.ports import UserRepositoryPort
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
 
@@ -171,4 +171,46 @@ class SQLAlchemyUserRepository(UserRepositoryPort):
             user_orm.roles = list(matched_roles)
             await session.commit()
             await session.refresh(user_orm)
+            return self._to_domain(user_orm)
+
+    async def exists_by_email_globally(self, email: str) -> bool:
+        normalized = email.strip().lower()
+        async with self.session_factory() as session:
+            stmt = select(UserORM.user_id).where(
+                func.lower(UserORM.email) == normalized
+            )
+            result = await session.execute(stmt)
+            return result.scalars().first() is not None
+
+    async def create_user(
+        self,
+        tenant_id: int,
+        first_name: str,
+        last_name: str,
+        email: str,
+        password_hash: str,
+        role: UserRole,
+        branch_id: Optional[int],
+    ) -> User:
+        async with self.session_factory() as session:
+            role_stmt = select(RoleORM).where(
+                func.lower(RoleORM.name) == role.value.lower()
+            )
+            role_orm = (await session.execute(role_stmt)).scalar_one_or_none()
+            if not role_orm:
+                raise EntityNotFoundException(f"Role '{role.value}' not found")
+
+            user_orm = UserORM(
+                tenant_id=tenant_id,
+                first_name=first_name,
+                last_name=last_name,
+                email=email.strip().lower(),
+                password_hash=password_hash,
+                branch_id=branch_id,
+                is_active=True,
+                roles=[role_orm],
+            )
+            session.add(user_orm)
+            await session.commit()
+            await session.refresh(user_orm, attribute_names=["roles"])
             return self._to_domain(user_orm)

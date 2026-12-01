@@ -1,8 +1,10 @@
-from typing import List
+from typing import List, Optional
 
+from backend.app.branches.ports import BranchRepositoryPort
 from backend.app.exceptions import (
     AuthorizationException,
     BusinessRuleViolationException,
+    ConflictException,
     EntityNotFoundException,
 )
 from backend.app.ports.security import PasswordHasher, TokenProvider
@@ -79,8 +81,52 @@ class UserService:
     listing, activation status toggling, and role assignment.
     """
 
-    def __init__(self, user_repository: UserRepositoryPort):
+    def __init__(
+        self,
+        user_repository: UserRepositoryPort,
+        password_hasher: Optional[PasswordHasher] = None,
+        branch_repository: Optional[BranchRepositoryPort] = None,
+    ):
         self.user_repository = user_repository
+        self.password_hasher = password_hasher
+        self.branch_repository = branch_repository
+
+    async def create_user(
+        self,
+        tenant_id: int,
+        first_name: str,
+        last_name: str,
+        email: str,
+        password: str,
+        role: UserRole,
+        branch_id: int,
+    ) -> User:
+        normalized_email = email.strip().lower()
+        if await self.user_repository.exists_by_email_globally(normalized_email):
+            raise ConflictException(
+                f"A user with email '{normalized_email}' already exists"
+            )
+
+        if self.branch_repository is not None:
+            branch = await self.branch_repository.get_by_id(branch_id)
+            if branch is None or branch.tenant_id != tenant_id:
+                raise EntityNotFoundException(
+                    f"Branch {branch_id} not found in this tenant"
+                )
+
+        if self.password_hasher is None:
+            raise BusinessRuleViolationException("Password hasher is not configured")
+
+        password_hash = self.password_hasher.hash(password)
+        return await self.user_repository.create_user(
+            tenant_id=tenant_id,
+            first_name=first_name.strip(),
+            last_name=last_name.strip(),
+            email=normalized_email,
+            password_hash=password_hash,
+            role=role,
+            branch_id=branch_id,
+        )
 
     async def list_users(
         self, tenant_id: int, include_inactive: bool = True

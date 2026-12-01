@@ -276,3 +276,212 @@ def test_assign_user_roles_invalid_role_enum(client):
         "/api/v1/users/2/roles", json={"roles": ["super_admin_invalid"]}
     )
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_create_user_success_returns_201_and_hides_password(client, mock_user_service):
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "admin@tenant.com",
+        "role": "administrador",
+        "tenant_id": 1,
+        "branch_id": 1,
+        "id_usuario": 1,
+    }
+    app.dependency_overrides[get_user_service] = lambda: mock_user_service
+    mock_user_service.create_user.return_value = User(
+        user_id=9,
+        tenant_id=1,
+        first_name="Lucia",
+        last_name="Gomez",
+        email="lucia@tenant.com",
+        roles=[UserRole.AUDITOR],
+        branch_id=1,
+        is_active=True,
+    )
+
+    resp = client.post(
+        "/api/v1/users",
+        json={
+            "first_name": "Lucia",
+            "last_name": "Gomez",
+            "email": "Lucia@Tenant.com",
+            "password": "Password123!",
+            "role": "auditor",
+        },
+    )
+    assert resp.status_code == status.HTTP_201_CREATED
+    body = resp.json()
+    assert body["user_id"] == 9
+    assert body["email"] == "lucia@tenant.com"
+    assert body["roles"] == ["auditor"]
+    assert "password" not in body
+    assert "password_hash" not in body
+
+
+def test_create_user_non_admin_returns_403(client, mock_user_service):
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "sup@tenant.com",
+        "role": "supervisor",
+        "tenant_id": 1,
+        "branch_id": 1,
+        "id_usuario": 2,
+    }
+    app.dependency_overrides[get_user_service] = lambda: mock_user_service
+
+    resp = client.post(
+        "/api/v1/users",
+        json={
+            "first_name": "Lucia",
+            "last_name": "Gomez",
+            "email": "lucia@tenant.com",
+            "password": "Password123!",
+            "role": "auditor",
+        },
+    )
+    assert resp.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_create_user_duplicate_email_returns_409(client, mock_user_service):
+    from backend.app.exceptions import ConflictException
+
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "admin@tenant.com",
+        "role": "administrador",
+        "tenant_id": 1,
+        "branch_id": 1,
+        "id_usuario": 1,
+    }
+    app.dependency_overrides[get_user_service] = lambda: mock_user_service
+    mock_user_service.create_user.side_effect = ConflictException(
+        "A user with email 'dup@tenant.com' already exists"
+    )
+
+    resp = client.post(
+        "/api/v1/users",
+        json={
+            "first_name": "Dup",
+            "last_name": "User",
+            "email": "dup@tenant.com",
+            "password": "Password123!",
+            "role": "supervisor",
+        },
+    )
+    assert resp.status_code == status.HTTP_409_CONFLICT
+
+
+def test_create_user_missing_branch_when_admin_has_no_branch_returns_400(
+    client, mock_user_service
+):
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "admin@tenant.com",
+        "role": "administrador",
+        "tenant_id": 1,
+        "branch_id": None,
+        "id_usuario": 1,
+    }
+    app.dependency_overrides[get_user_service] = lambda: mock_user_service
+
+    resp = client.post(
+        "/api/v1/users",
+        json={
+            "first_name": "No",
+            "last_name": "Branch",
+            "email": "nobranch@tenant.com",
+            "password": "Password123!",
+            "role": "auditor",
+        },
+    )
+    assert resp.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.asyncio
+async def test_create_user_real_db_roundtrip_login_and_global_409():
+    from backend.adapters.repositories.branch_repository import (
+        SQLAlchemyBranchRepository,
+    )
+    from backend.adapters.repositories.models.users import (
+        BaseUsers,
+        Branch,
+        Enterprise,
+        Role,
+    )
+    from backend.adapters.repositories.user_repository import SQLAlchemyUserRepository
+    from backend.adapters.security.jwt_provider import PyJWTTokenProvider
+    from backend.adapters.security.password_hasher import BcryptPasswordHasher
+    from backend.app.exceptions import ConflictException
+    from backend.app.users.services import AuthService
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(BaseUsers.metadata.create_all)
+    sf = async_sessionmaker(engine, expire_on_commit=False)
+
+    async with sf() as session:
+        session.add_all(
+            [
+                Enterprise(tenant_id=1, description="T1"),
+                Enterprise(tenant_id=2, description="T2"),
+                Branch(id_branch=1, tenant_id=1, description="S1"),
+                Branch(id_branch=2, tenant_id=2, description="S2"),
+                Role(name="administrador", description="Admin"),
+                Role(name="supervisor", description="Sup"),
+                Role(name="auditor", description="Aud"),
+            ]
+        )
+        await session.commit()
+
+    user_repo = SQLAlchemyUserRepository(session_factory=sf)
+    branch_repo = SQLAlchemyBranchRepository(session_factory=sf)
+    hasher = BcryptPasswordHasher()
+    user_svc = UserService(
+        user_repository=user_repo,
+        password_hasher=hasher,
+        branch_repository=branch_repo,
+    )
+
+    created = await user_svc.create_user(
+        tenant_id=1,
+        first_name="Maria",
+        last_name="Perez",
+        email="Maria@Farmacia.com",
+        password="StrongPassword99",
+        role=UserRole.SUPERVISOR,
+        branch_id=1,
+    )
+    assert created.email == "maria@farmacia.com"
+    assert created.roles == [UserRole.SUPERVISOR]
+
+    # Immediately authenticate the created user
+    auth_svc = AuthService(
+        user_repository=user_repo,
+        password_hasher=hasher,
+        token_provider=PyJWTTokenProvider(secret_key="a" * 32),
+    )
+    token = await auth_svc.authenticate("maria@farmacia.com", "StrongPassword99")
+    assert token.access_token
+
+    # Global email uniqueness: creating same email in tenant 2 MUST raise Conflict
+    with pytest.raises(ConflictException):
+        await user_svc.create_user(
+            tenant_id=2,
+            first_name="Other",
+            last_name="Tenant",
+            email="MARIA@farmacia.com",
+            password="StrongPassword99",
+            role=UserRole.AUDITOR,
+            branch_id=2,
+        )
+
+    # Cross-tenant branch MUST raise EntityNotFoundException
+    with pytest.raises(EntityNotFoundException):
+        await user_svc.create_user(
+            tenant_id=1,
+            first_name="Cross",
+            last_name="Branch",
+            email="cross@farmacia.com",
+            password="StrongPassword99",
+            role=UserRole.AUDITOR,
+            branch_id=2,
+        )
+
+    await engine.dispose()
