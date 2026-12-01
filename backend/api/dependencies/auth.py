@@ -44,3 +44,25 @@ class RoleChecker:
                 detail="Operation not permitted for this role",
             )
         return claims
+
+
+def extract_tenant_id(claims: dict) -> int:
+    """
+    Strictly extracts the numeric tenant_id from verified JWT claims.
+    Rejects missing, null, or non-numeric tenant_id with 401 Unauthorized.
+    """
+    raw = claims.get("tenant_id")
+    if raw is None or isinstance(raw, bool):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid tenant claim",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid tenant claim",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
