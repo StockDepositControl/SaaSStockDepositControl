@@ -96,6 +96,7 @@ def test_get_stock_position_auditor_hides_cost(mock_search_service, mock_audit_s
         "sub": "auditor@example.com",
         "role": "auditor",
         "tenant_id": "1",
+        "branch_id": 1,
         "id_usuario": 2,
     }
 
@@ -284,6 +285,7 @@ def test_post_batch_audit_endpoint(mock_audit_service):
         "sub": "auditor@example.com",
         "role": "auditor",
         "tenant_id": "1",
+        "branch_id": 1,
         "user_id": 5,
     }
 

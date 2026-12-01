@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -199,3 +200,55 @@ def test_tenant_auth_middleware_does_not_copy_tenant_to_sucursal_when_branch_non
     resp = c.get("/inspect", headers={"Authorization": "Bearer dummy"})
     assert resp.status_code == 200
     assert resp.json() == {"tenant_id": 7, "sucursal_id": None}
+
+
+@pytest.mark.parametrize("role", ["auditor", "supervisor"])
+def test_single_audit_without_jwt_branch_rejects_explicit_branch(client, role):
+    mock_audit = AsyncMock(spec=AuditService)
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": f"{role}@tenant.com",
+        "role": role,
+        "tenant_id": 1,
+        "branch_id": None,
+        "id_usuario": 5,
+    }
+    app.dependency_overrides[get_audit_service] = lambda: mock_audit
+
+    resp = client.post(
+        "/api/v1/stock/audit",
+        json={
+            "id_articulo": "ART-001",
+            "id_sucursal": 2,
+            "id_deposito": 1,
+            "stock_fisico_contado": 10,
+        },
+    )
+    assert resp.status_code == status.HTTP_403_FORBIDDEN
+    mock_audit.register_single_audit.assert_not_called()
+
+
+def test_get_article_with_null_branch_claim_uses_default_branch(client):
+    from backend.api.dependencies.services import get_article_catalog_orchestrator
+    from backend.app.articles.models import Articulo
+
+    ws_service = AsyncMock()
+    ws_service.get_or_create_active_session.return_value = MagicMock(session_id=7)
+    orchestrator = AsyncMock()
+    orchestrator.get_enriched_article.return_value = Articulo(
+        id_articulo="ART-001", des_articulo="Ibuprofeno", pcio_com_siva=Decimal("1")
+    )
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "auditor@tenant.com",
+        "role": "auditor",
+        "tenant_id": 1,
+        "branch_id": None,
+    }
+    app.dependency_overrides[get_work_session_service] = lambda: ws_service
+    app.dependency_overrides[get_article_catalog_orchestrator] = lambda: orchestrator
+
+    resp = client.get("/api/v1/articles/ART-001")
+
+    assert resp.status_code == status.HTTP_200_OK
+    ws_service.get_or_create_active_session.assert_awaited_once_with(
+        tenant_id=1, branch_id=1
+    )

@@ -43,11 +43,13 @@ class WorkSessionService:
         local_date = utc_now.astimezone(app_tz).date()
 
         local_start = datetime.combine(local_date, time.min, tzinfo=app_tz)
-        local_end = datetime.combine(local_date, time.max, tzinfo=app_tz)
+        # Whole-second precision matches MariaDB DATETIME (no fractional seconds),
+        # so the last local second never splits into a second session.
+        local_end = datetime.combine(local_date, time(23, 59, 59), tzinfo=app_tz)
 
         opened_at_utc = local_start.astimezone(timezone.utc).replace(tzinfo=None)
         closed_at_utc = local_end.astimezone(timezone.utc).replace(tzinfo=None)
-        target_utc_naive = utc_now.replace(tzinfo=None)
+        target_utc_naive = utc_now.replace(tzinfo=None, microsecond=0)
 
         session = await self.repository.get_active_session(
             tenant_id=tenant_id, branch_id=branch_id, target_date=target_utc_naive

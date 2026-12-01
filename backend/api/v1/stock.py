@@ -61,6 +61,13 @@ def _enforce_branch_scope(claims: dict, requested_branch_id: Optional[int]) -> i
             )
         return jwt_branch_int
 
+    if user_role != "administrador" and requested_branch_id is not None:
+        # Non-admin without a branch claim must not pick an arbitrary branch.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-branch operation is not permitted",
+        )
+
     if requested_branch_id is not None:
         return requested_branch_id
     if jwt_branch_int is not None:

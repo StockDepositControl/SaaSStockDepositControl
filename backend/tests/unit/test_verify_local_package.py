@@ -193,3 +193,34 @@ def test_never_prints_secrets(sandbox):
 
     for secret in ("s3cret-db-pass", "topsecret", "0123456789abcdef"):
         assert secret not in output
+
+
+@pytest.mark.parametrize(
+    "weak_key", ["changeme", "secret", "short-key-31-chars-xxxxxxxxxxxx"]
+)
+def test_fails_when_secret_key_is_weak_or_short(sandbox, weak_key):
+    _, root = sandbox
+    key_line = "SECRET_KEY=0123456789abcdef0123456789abcdef"
+    (root / ".env").write_text(VALID_ENV.replace(key_line, f"SECRET_KEY={weak_key}"))
+
+    result, _ = run_verify(sandbox)
+
+    assert result.returncode != 0
+    assert "SECRET_KEY" in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("articles_line", ["", "RUN_MIGRATIONS_ARTICLES=true\n"])
+def test_fails_when_articles_url_set_without_articles_migrations_false(
+    sandbox, articles_line
+):
+    _, root = sandbox
+    env_text = VALID_ENV.replace("RUN_MIGRATIONS_ARTICLES=false\n", articles_line)
+    (root / ".env").write_text(
+        env_text + "ARTICLES_DATABASE_URL="
+        "mysql+aiomysql://ro_user:topsecret@127.0.0.1:1/db_articles\n"
+    )
+
+    result, _ = run_verify(sandbox)
+
+    assert result.returncode != 0
+    assert "RUN_MIGRATIONS_ARTICLES" in result.stdout + result.stderr

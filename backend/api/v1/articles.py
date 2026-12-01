@@ -173,7 +173,7 @@ async def get_article(
     work_session_service: WorkSessionService = Depends(get_work_session_service),
 ) -> Any:
     tenant_id = extract_tenant_id(claims)
-    branch_id = claims.get("branch_id", 1)
+    branch_id = claims.get("branch_id") or 1
 
     session = await work_session_service.get_or_create_active_session(
         tenant_id=tenant_id, branch_id=branch_id
