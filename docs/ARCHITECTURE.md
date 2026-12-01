@@ -1,6 +1,6 @@
 # 🏛️ ARCHITECTURE.md — Full-Stack & Multi-Database Hexagonal Architecture
 
-This document reflects the current implementation across the **SaaS Stock Deposit Control** monorepo and serves as the authoritative architecture reference for the backend service (`backend/`), web platform (`frontend-web/`), mobile field application (`frontend-mobile/`), shared design tokens (`shared/design-tokens/`), containerized multi-profile infrastructure (`docker-compose.yml`), and CI/CD pipelines (`.github/workflows/`).
+This document reflects the current implementation across the **SaaS Stock Deposit Control** monorepo and serves as the authoritative architecture reference for the backend service (`backend/`), web platform (`frontend-web/`), shared design tokens (`shared/design-tokens/`), containerized multi-profile infrastructure (`docker-compose.yml`), and CI/CD pipelines (`.github/workflows/`).
 
 ---
 
@@ -12,10 +12,8 @@ The entire platform is built around **Hexagonal Architecture (Ports & Adapters)*
 flowchart TD
     subgraph Clients["Client Applications (Hexagonal Port/Adapter)"]
         WEB["frontend-web (Next.js 16.4 Standalone / React 19)<br/>DataClientPort -> ApiDataClient (relative /api/*) | MockDataContext"]
-        MOB["frontend-mobile (Expo 57 / React Native 0.86)<br/>MobileDataClientPort -> ApiMobileDataClient (dynamic @stock_server_url) | MockMobileDataClient"]
         TOKENS["shared/design-tokens<br/>Semantic colors, status badges & spacing"]
         TOKENS -.-> WEB
-        TOKENS -.-> MOB
     end
 
     subgraph Ingress["Single-Origin Container Ingress Gateway"]
@@ -35,7 +33,6 @@ flowchart TD
     end
 
     WEB --> CADDY
-    MOB --> CADDY
     CADDY --> API
     API --> DOMAIN
     DOMAIN --> ADAPTERS
@@ -46,8 +43,8 @@ flowchart TD
 
 ### Core Architectural Invariants
 
-1. **Pure Domain Layer**: Domain code in `backend/app/` and `frontend-mobile/src/services/domain/` must never import HTTP frameworks (`fastapi`), ORM libraries (`sqlalchemy`), or storage drivers.
-2. **Port-Driven Contracts**: Every repository and client data source implements an explicit abstract port (`backend/app/*/ports.py`, `DataClientPort`, `MobileDataClientPort`).
+1. **Pure Domain Layer**: Domain code in `backend/app/` must never import HTTP frameworks (`fastapi`), ORM libraries (`sqlalchemy`), or storage drivers.
+2. **Port-Driven Contracts**: Every repository and client data source implements an explicit abstract port (`backend/app/*/ports.py`, `DataClientPort`).
 3. **Multi-Database & Multi-Tenant Isolation**: Persistence is split across three logical databases (`db_users`, `db_articles`, `db_analytics`) with tenant context extracted from verified JWT claims (`tenant_id`, `branch_id`, `id_usuario`).
 4. **Structural Financial Masking**: Purchase cost (`pcio_com_siva`) and valorized audit metrics (`monto_valorizado`, `applied_unit_cost`) are structurally omitted for non-administrator roles (`supervisor`, `auditor`) at both the backend response schema layer and client adapters.
 5. **Exact Monetary Arithmetic**: All backend financial and VAT calculations use `Decimal` rather than floating-point numbers.
@@ -166,36 +163,11 @@ The Next.js 16.4 (App Router, `output: "standalone"`, React 19, TypeScript 5, Ta
 
 ---
 
-## 6. Frontend Mobile Architecture (`frontend-mobile/`)
+## 6. Shared Design System, Container Infrastructure & CI/CD
 
-The Expo SDK 57 / React Native 0.86 mobile application is purpose-built for warehouse floor operators (`auditor` and `supervisor`) with high-contrast surfaces and 48dp minimum touch targets.
+### 6.1 Shared Design Tokens (`shared/design-tokens/`)
 
-### 6.1 Port, Adapters & Dynamic Server Discovery (`frontend-mobile/src/`)
-
-- **Port Contract (`src/ports/MobileDataClientPort.ts`)**: Defines `MobileDataClientPort` (`login`, `logout`, `restoreSession`, `getDailyProgress`, `searchArticles`, `getArticleCatalog`, `getArticleStockPosition`, `registerAudit`).
-- **Dynamic Runtime Server Configuration (`src/utils/serverUrl.ts` & `src/components/ServerSettingsModal.tsx`)**:
-  - Resolves the API base URL per request in order: in-memory cache $\rightarrow$ `AsyncStorage` (`@stock_server_url`) $\rightarrow$ `EXPO_PUBLIC_API_URL` $\rightarrow$ `http://localhost:8000`.
-  - Operators configure the server URL from the Login screen (**Configuración del Servidor**), test connectivity via **Probar Conexión** (`GET <url>/api/v1/health` with an 8s timeout), and can only save (**Guardar**) after a `200 OK` health response.
-  - Changing the server URL automatically purges stored JWT and session keys from `AsyncStorage` so credentials are never sent to a different server.
-  - `app.json` configures `expo-build-properties` (`android.usesCleartextTraffic: true` and `ios.infoPlist.NSAppTransportSecurity.NSAllowsArbitraryLoads: true`) so devices can connect to plain-HTTP on-premise LAN servers (`http://<lan-ip>:8080`) while still using native camera permissions.
-- **Live API Adapter (`src/adapters/apiMobileDataClient.ts`)**:
-  - **Strict Field-Role Guard**: Rejects any role other than `auditor` or `supervisor` at login.
-  - **Defensive Financial Sanitizer (`stripFinancialFields`)**: Recursively strips `pcio_com_siva`, `monto_valorizado`, and `applied_unit_cost` from all incoming JSON responses.
-  - **Tenant-Isolated Session Storage**: Persists sessions under `audit_global:session:{tenantId}:{branchId}`.
-
-### 6.2 Pure Mobile Domain Services (`frontend-mobile/src/services/domain/`)
-
-- `AuditValidator.ts`: Validates non-negative integer physical counts, mandatory discrepancy motives when `delta !== 0`, and 255-character observation limits.
-- `DeltaCalculator.ts`: Pure computation of `deltaStock`, `affectedQuantity`, `actionType` (`Alta`, `Baja`, `Sin Acción`), and `requiresMotive`.
-- `FefoEvaluator.ts`: Evaluates lot expiration dates (`YYYY-MM-DD` or `DD/MM/YYYY`) into `EXPIRED` (`VENCIDO`), `PROXIMO` (`PRÓXIMO`, $\le 90$ days), `SAFE`, or `NONE`.
-
----
-
-## 7. Shared Design System, Container Infrastructure & CI/CD
-
-### 7.1 Shared Design Tokens (`shared/design-tokens/`)
-
-Provides a single source of visual truth across Web (`frontend-web/app/globals.css`) and Mobile (`frontend-mobile/src/utils/designTokens.ts`), standardizing semantic colors for stock movements (`Alta` emerald, `Baja` crimson, `Sin Acción` slate), FEFO expiration alerts (`VENCIDO`, `PRÓXIMO`, `NORMAL`), role badges, and touch target sizing.
+Provides a single source of visual truth for Web (`frontend-web/app/globals.css`), standardizing semantic colors for stock movements (`Alta` emerald, `Baja` crimson, `Sin Acción` slate), FEFO expiration alerts (`VENCIDO`, `PRÓXIMO`, `NORMAL`), role badges, and touch target sizing.
 
 ### 7.2 Multi-Profile Container Stack (`docker-compose.yml`)
 
@@ -215,15 +187,14 @@ Operated via `./scripts/devops/deploy.sh` and verified via `./scripts/devops/ver
 5. **`seed` (profile `demo`) & `cloudflared` (profile `tunnel`)**:
    - One-shot demo data seeder and optional zero-open-port Cloudflare Zero Trust tunnel.
 
-### 7.3 CI/CD Pipelines (`.github/workflows/`)
+### 6.3 CI/CD Pipelines (`.github/workflows/`)
 
-- **`ci.yml`**: Path-filtered quality gates (`changes`), backend pytest + Ruff + `pip-audit`, MariaDB 10.11 migration reversibility (`downgrade` to parent + re-`upgrade head`) + seed smoke test (`migrations-smoke`), web Vitest + `tsc` + standalone build + `npm audit`, mobile `tsc` + `expo-doctor`, Docker multi-stage build + Hadolint, and Trivy + Gitleaks security scans (`ci-success` gate).
+- **`ci.yml`**: Path-filtered quality gates (`changes`), backend pytest + Ruff + `pip-audit`, MariaDB 10.11 migration reversibility (`downgrade` to parent + re-`upgrade head`) + seed smoke test (`migrations-smoke`), web Vitest + `tsc` + standalone build + `npm audit`, Docker multi-stage build + Hadolint, and Trivy + Gitleaks security scans (`ci-success` gate).
 - **`cd.yml`**: Triggered on successful `main` CI runs, `v*.*.*` tags, or manual `workflow_dispatch` (`DEPLOY-PRODUCTION`). Builds multi-arch (`linux/amd64`, `linux/arm64`) images to GHCR and deploys over SSH with `StrictHostKeyChecking=yes` using `./scripts/devops/deploy.sh update <tag>` (automatic rollback via `.previous_tag` if `/api/v1/health` fails within `HEALTH_TIMEOUT`).
-- **`mobile-release.yml`**: Builds Android APK preview/release artifacts on mobile tag pushes.
 
 ---
 
-## 8. File Ownership & Boundaries
+## 7. File Ownership & Boundaries
 
 | Area | Responsibility & Ownership |
 |:-----|:---------------------------|
@@ -236,13 +207,12 @@ Operated via `./scripts/devops/deploy.sh` and verified via `./scripts/devops/ver
 | `backend/migrations/**` | Multi-database Alembic configurations (`env.py`, `url_config.py`, `.ini` files, `versions*/`) |
 | `backend/scripts/seed.py` | Idempotent multi-database data seeder |
 | `frontend-web/**` | Next.js 16.4 web dashboard, `DataClientPort`, camera scanner hooks, and web adapters |
-| `frontend-mobile/**` | Expo SDK 57 mobile field client, `MobileDataClientPort`, `ServerSettingsModal`, and mobile domain services |
-| `shared/design-tokens/**` | Cross-platform semantic design tokens |
+| `shared/design-tokens/**` | Semantic design tokens consumed by `frontend-web` |
 | `docker/**`, `scripts/devops/**`, `.github/workflows/**` | Caddy proxy, MariaDB init script, `deploy.sh`, `verify-local-package.sh`, and GitHub Actions CI/CD |
 
 ---
 
-## 9. Relevant Project References
+## 8. Relevant Project References
 
 - [Root README (`../README.md`)](../README.md)
 - [Manual Testing, Production Readiness & Live Demo Guide (`MANUAL_TESTING_AND_DEMO_GUIDE.md`)](MANUAL_TESTING_AND_DEMO_GUIDE.md)
@@ -252,4 +222,3 @@ Operated via `./scripts/devops/deploy.sh` and verified via `./scripts/devops/ver
 - [Pharmacy Hybrid On-Premise Runbook (`deploy/local-onpremise-runbook.md`)](deploy/local-onpremise-runbook.md)
 - [Backend Guide (`../backend/README.md`)](../backend/README.md)
 - [Web Frontend Guide (`../frontend-web/README.md`)](../frontend-web/README.md)
-- [Mobile Frontend Guide (`../frontend-mobile/README.md`)](../frontend-mobile/README.md)

@@ -32,21 +32,15 @@ The platform connects warehouse operators (`auditor`), branch supervisors (`supe
 - **Architecture**: Hexagonal `DataClientPort` with runtime toggle (`NEXT_PUBLIC_DATA_SOURCE=api|mock`) and relative API URLs (`NEXT_PUBLIC_API_URL=""`) behind the single-origin proxy
 - **Testing**: Vitest + React Testing Library (`jsdom`)
 
-### Mobile Frontend (`frontend-mobile/`)
-- **Framework**: Expo SDK 57, React Native 0.86, React 19, TypeScript
-- **Styling**: NativeWind v4 + warehouse high-contrast design tokens (48dp minimum touch targets)
-- **Persistence & Dynamic Server Discovery**: `@react-native-async-storage/async-storage` storing tenant-isolated sessions (`audit_global:session:{tenantId}:{branchId}`) and dynamic runtime server URLs (`@stock_server_url`) configured via `ServerSettingsModal` (**Configuración del Servidor** + `/api/v1/health` probe) with cleartext HTTP LAN support (`expo-build-properties`)
-- **Architecture**: Hexagonal `MobileDataClientPort` (`ApiMobileDataClient` and `MockMobileDataClient` toggled via `EXPO_PUBLIC_USE_MOCK`), field-role access guard (`auditor` and `supervisor` only), recursive financial field sanitizer (`stripFinancialFields`), and pure domain services (`AuditValidator`, `DeltaCalculator`, `FefoEvaluator`)
-
 ### Shared Design System (`shared/design-tokens/`)
-- Centralized cross-platform semantic color palettes, status badges (`Alta`, `Baja`, `Sin Acción`, FEFO severity), and spacing primitives shared across `frontend-web` and `frontend-mobile`.
+- Centralized semantic color palettes, status badges (`Alta`, `Baja`, `Sin Acción`, FEFO severity), and spacing primitives consumed by `frontend-web`.
 
 ### Infrastructure, DevOps & CI/CD (`docker/`, `scripts/devops/`, `.github/workflows/`)
 - **Single-Origin Reverse Proxy**: Caddy 2 Alpine (`docker/caddy/Caddyfile`) serving plain HTTP on `:8080` (LAN, on-premise, or Cloudflare Tunnel) or automatic Let's Encrypt HTTPS when `SERVER_NAME` is a domain and `docker-compose.public.yml` is enabled
 - **Database Engine**: MariaDB 10.11 LTS (`--profile with-db`, bound strictly to `127.0.0.1:3306`) consolidating `db_articles`, `db_users`, and `db_analytics` via `docker/mariadb/01-init-dbs.sh`
 - **Compose Profiles**: `default` (external DB), `with-db` (bundled MariaDB), `demo` (one-shot `seed` container), `tunnel` (`cloudflared` Zero Trust tunnel), plus `docker-compose.dev.yml` (hot-reload bind mounts) and `docker-compose.public.yml` (ports `80`/`443`)
 - **Lifecycle & Verification CLI**: `scripts/devops/deploy.sh` (`up`, `down`, `status`, `health`, `logs`, `pull`, `update` with automatic rollback via `.previous_tag`, `rollback`, `backup`) and `scripts/devops/verify-local-package.sh`
-- **CI/CD Pipelines**: GitHub Actions `.github/workflows/ci.yml` (path-filtered backend/web/mobile tests, MariaDB 10.11 migration reversibility + seed smoke test, Hadolint, Trivy, Gitleaks), `.github/workflows/cd.yml` (multi-arch `amd64`/`arm64` GHCR builds, SSH staging/production deploys with automatic rollback), and `.github/workflows/mobile-release.yml`
+- **CI/CD Pipelines**: GitHub Actions `.github/workflows/ci.yml` (path-filtered backend/web tests, MariaDB 10.11 migration reversibility + seed smoke test, Hadolint, Trivy, Gitleaks) and `.github/workflows/cd.yml` (multi-arch `amd64`/`arm64` GHCR builds, SSH staging/production deploys with automatic rollback)
 
 ---
 
@@ -55,7 +49,7 @@ The platform connects warehouse operators (`auditor`), branch supervisors (`supe
 ```text
 SaaSStockDepositControl/
 ├── .github/
-│   ├── workflows/                 # ci.yml, cd.yml, mobile-release.yml
+│   ├── workflows/                 # ci.yml, cd.yml
 │   └── dependabot.yml             # Automated dependency & GitHub Actions updates
 ├── backend/
 │   ├── api/
@@ -115,23 +109,8 @@ SaaSStockDepositControl/
 │   ├── next.config.ts             # Standalone output configuration
 │   ├── package.json
 │   └── README.md
-├── frontend-mobile/
-│   ├── src/
-│   │   ├── screens/               # LoginScreen, DashboardScreen, AuditArticleScreen, CatalogScreen
-│   │   ├── navigation/            # AppNavigator.tsx with TopAppBar & SidebarDrawer
-│   │   ├── ports/                 # MobileDataClientPort.ts contract
-│   │   ├── adapters/              # apiMobileDataClient.ts & mockMobileDataClient.ts
-│   │   ├── services/domain/       # Pure domain services: AuditValidator, DeltaCalculator, FefoEvaluator
-│   │   ├── context/               # AuthContext.tsx & DataContext.tsx
-│   │   ├── components/            # Reusable mobile UI & ServerSettingsModal.tsx
-│   │   ├── types/                 # Auth, article & audit TypeScript models
-│   │   └── utils/                 # serverUrl.ts, constants.ts, designTokens.ts, jwtDecoder.ts
-│   ├── App.tsx
-│   ├── app.json                   # Expo config with cleartext HTTP LAN support
-│   ├── package.json
-│   └── README.md
 ├── shared/
-│   └── design-tokens/             # Shared semantic design tokens across Web and Mobile
+│   └── design-tokens/             # Shared semantic design tokens consumed by Web
 ├── docker/
 │   ├── caddy/
 │   │   ├── Caddyfile              # Single-origin reverse proxy (/api/* -> backend:8000, /* -> web:3000)
@@ -241,8 +220,6 @@ cp .env.example .env && chmod 600 .env
 |:-------|:---------|:--------|:------------|
 | `frontend-web` | `NEXT_PUBLIC_API_URL` | `""` (empty) | Relative `/api/v1/*` behind Caddy single-origin proxy (set `http://localhost:8000` only when running Next.js outside Compose without a proxy) |
 | `frontend-web` | `NEXT_PUBLIC_DATA_SOURCE` | `api` | Adapter toggle: `api` uses live `ApiDataClient`; `mock` uses in-memory `MockDataProvider` |
-| `frontend-mobile` | `EXPO_PUBLIC_API_URL` | `http://localhost:8000` | Fallback backend API URL (overridden at runtime via `ServerSettingsModal` / `@stock_server_url` in `AsyncStorage`) |
-| `frontend-mobile` | `EXPO_PUBLIC_USE_MOCK` | `false` | Adapter toggle: `'true'` selects `mockMobileDataClient`; otherwise uses `apiMobileDataClient` |
 
 ---
 
@@ -323,23 +300,12 @@ npm run lint
 npm run build
 ```
 
-### 6. Mobile Frontend (`cd frontend-mobile`)
-```bash
-cd frontend-mobile
-npm ci
-
-# Verify TypeScript and Expo health, then start Metro bundler
-npx tsc --noEmit
-npx expo-doctor
-npx expo start
-```
-
 ---
 
 ## ✅ Development Rules
 
-1. **Pure Domain Layer**: Keep `backend/app/` and `frontend-mobile/src/services/domain/` free of HTTP, ORM, or storage framework imports.
-2. **Hexagonal Port/Adapter Discipline**: Route all persistence and external API calls through abstract ports (`backend/app/*/ports.py`, `DataClientPort`, `MobileDataClientPort`).
+1. **Pure Domain Layer**: Keep `backend/app/` free of HTTP, ORM, or storage framework imports.
+2. **Hexagonal Port/Adapter Discipline**: Route all persistence and external API calls through abstract ports (`backend/app/*/ports.py`, `DataClientPort`).
 3. **Tenant Context Isolation**: Scope all multi-tenant queries using JWT-derived context (`tenant_id`, `branch_id`, `id_usuario`).
 4. **Strict Financial Masking**: Never expose `pcio_com_siva` or valorized currency fields (`monto_valorizado`, `applied_unit_cost`) to `supervisor` or `auditor` roles.
 5. **Exact Monetary Arithmetic**: Use `Decimal` for all backend financial and VAT calculations—never floating-point numbers.
@@ -359,4 +325,3 @@ npx expo start
 - **[Domain Glossary (`GLOSSARY.md`)](GLOSSARY.md)** — Canonical ubiquitous language definitions
 - **[Backend Guide (`backend/README.md`)](backend/README.md)** — Backend setup, layers ([`backend/api/README.md`](backend/api/README.md), [`backend/app/README.md`](backend/app/README.md), [`backend/adapters/README.md`](backend/adapters/README.md)), and testing
 - **[Web Frontend Guide (`frontend-web/README.md`)](frontend-web/README.md)** — Next.js web application setup, camera scanner lifecycle, and scripts
-- **[Mobile Frontend Guide (`frontend-mobile/README.md`)](frontend-mobile/README.md)** — Expo SDK 57 / React Native 0.86 mobile audit client, dynamic server URL configuration, and field security guards

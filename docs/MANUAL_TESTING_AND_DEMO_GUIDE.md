@@ -70,7 +70,7 @@ flowchart LR
 
 You can run the system in two ways:
 - **Option A — Full Containerized Stack (Recommended for Production Verification & Stakeholder Demos):** Runs Caddy (`:8080`), FastAPI (`backend`), Next.js (`web`), and MariaDB 10.11 (`mariadb`) inside Docker Compose behind a single origin (`http://localhost:8080`).
-- **Option B — Local Hybrid Development Mode:** Runs MariaDB 10.11 in Docker (`127.0.0.1:3306`) while running FastAPI (`:8000`), Next.js (`:3000`), and Expo (`frontend-mobile`) directly on your host machine for rapid debugging and Swagger UI exploration.
+- **Option B — Local Hybrid Development Mode:** Runs MariaDB 10.11 in Docker (`127.0.0.1:3306`) while running FastAPI (`:8000`) and Next.js (`:3000`) directly on your host machine for rapid debugging and Swagger UI exploration.
 
 ---
 
@@ -188,14 +188,6 @@ NEXT_PUBLIC_API_URL=http://localhost:8000 NEXT_PUBLIC_DATA_SOURCE=api npm run de
 ```
 - **Why you do this:** Installs locked dependencies from `package-lock.json` (`npm ci`) and runs the Next.js development server on [`http://localhost:3000`](http://localhost:3000) pointed directly at the live FastAPI backend (`NEXT_PUBLIC_DATA_SOURCE=api`).
 
-#### 6. Start the Expo Mobile Field App (Terminal 3 — Optional)
-```bash
-cd frontend-mobile
-npm ci
-EXPO_PUBLIC_API_URL=http://localhost:8000 EXPO_PUBLIC_USE_MOCK=false npx expo start
-```
-- **Why you do this:** Starts the Expo Metro bundler so you can test the warehouse field app on an Android emulator (`a`), iOS simulator (`i`), or physical phone over Wi-Fi LAN.
-
 ---
 
 ## 🔑 Part 3: Seeded Demo Credentials & Baseline Data
@@ -221,7 +213,6 @@ Before starting manual click-through tests, run these automated checks from `AGE
 | **Backend Dependency Audit** | `cd backend` | `./.venv/bin/pip-audit -r requirements.txt` | Verifies zero known CVEs in production Python dependencies. |
 | **Web Unit & Component Tests** | `cd frontend-web` | `npm test` | Runs 128+ Vitest tests across adapters, mappers, barcode scanner hooks, and RBAC pages. |
 | **Web Typecheck & Build** | `cd frontend-web` | `npx tsc --noEmit && npm run build` | Confirms strict TypeScript compilation and Next.js standalone production bundling. |
-| **Mobile Typecheck** | `cd frontend-mobile` | `npx tsc --noEmit` | Confirms zero TypeScript errors across mobile screens, domain services, and `ServerSettingsModal`. |
 | **Compose & Shell Syntax** | Repo root | `docker compose config -q && bash -n scripts/devops/deploy.sh scripts/devops/verify-local-package.sh docker/mariadb/01-init-dbs.sh` | Validates Compose YAML interpolation and defensive Bash syntax. |
 
 ---
@@ -394,22 +385,9 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 
 ---
 
-### UC-09: Mobile Field Application — Dynamic Server URL, Field Role Guard & Scanning
+### UC-09: *(Deprecated — Native Mobile Client Removed)*
 
-- **Objective:** Verify the React Native / Expo mobile field app (`frontend-mobile`), dynamic server URL configuration (`ServerSettingsModal`), strict field-only login guard, and mobile audit flow.
-- **Why this matters:** Warehouse operators use mobile devices over Wi-Fi LAN (`http://<lan-ip>:8080`) without re-compiling the app when the server IP changes.
-- **Steps:**
-  1. Launch `frontend-mobile` (`npx expo start`) on an emulator, simulator, or physical phone on the same Wi-Fi LAN.
-  2. On the Login screen, tap **Configuración del Servidor** beneath the login card.
-  3. Enter an unreachable URL (e.g., `http://127.0.0.1:9999`) and tap **Probar Conexión** $\rightarrow$ verify red error state and that **Guardar** remains disabled.
-  4. Enter the live server URL (`http://localhost:8080` or `http://<your-lan-ip>:8080`), tap **Probar Conexión** $\rightarrow$ verify green `"Conexión exitosa."` status, and tap **Guardar**.
-  5. **Field-Role Guard Test:** Attempt to log in on mobile with **`admin@globalmedica.com`** / `123456`.
-  6. Log in on mobile with **`auditor@globalmedica.com`** / `123456`.
-  7. Pull to refresh on the Mobile **Dashboard**, navigate to **Catálogo** / **Auditar Artículo**, select an item, enter a physical count with a discrepancy motive, and submit.
-- **Expected Pass Criteria:**
-  - `ServerSettingsModal` enables **Guardar** only after `GET /api/v1/health` responds HTTP `200`, and persists `@stock_server_url` in `AsyncStorage`.
-  - Step 5 **rejects** `admin@globalmedica.com` with an explicit role restriction message (only `auditor` and `supervisor` are permitted on mobile field devices).
-  - Step 6–7 completes the audit and updates daily progress with zero financial fields in mobile state.
+- **Status:** Deprecated per `docs/adr/0002-deprecate-frontend-mobile.md`. Field auditing on mobile devices is verified via the responsive web application (`frontend-web`) behind Caddy.
 
 ---
 
