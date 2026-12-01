@@ -1,4 +1,5 @@
 import math
+import os
 from typing import Any, List, Optional, Union
 
 from backend.api.dependencies.auth import get_current_user_claims
@@ -14,6 +15,14 @@ from backend.app.work_sessions.services import WorkSessionService
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 router = APIRouter()
+
+
+def _default_deposit_id() -> int:
+    try:
+        val = int(os.getenv("DEFAULT_DEPOSIT_ID", "1"))
+        return val if val >= 1 else 1
+    except ValueError:
+        return 1
 
 
 def _tenant_id_from_claims(claims: dict) -> int:
@@ -44,8 +53,8 @@ async def search_articles(
         min_length=1,
         description="Search query string (Article ID, barcode, or name token)",
     ),
-    id_deposito: int = Query(
-        1, ge=1, description="Deposit/Warehouse ID for stock resolution"
+    id_deposito: Optional[int] = Query(
+        None, ge=1, description="Deposit/Warehouse ID for stock resolution"
     ),
     claims: dict = Depends(get_current_user_claims),
     orchestrator: ArticleCatalogOrchestrator = Depends(
@@ -64,7 +73,7 @@ async def search_articles(
     )
     results = await orchestrator.search_and_enrich_articles(
         query=query,
-        deposit_id=id_deposito,
+        deposit_id=id_deposito if id_deposito is not None else _default_deposit_id(),
         active_session_id=session.session_id,
         tenant_id=tenant_id,
     )
@@ -89,8 +98,8 @@ async def search_articles(
 async def list_articles(
     page: int = Query(1, ge=1, description="Page number (1-indexed)"),
     limit: int = Query(50, ge=1, le=200, description="Items per page"),
-    id_deposito: int = Query(
-        1, ge=1, description="Deposit/Warehouse ID for stock resolution"
+    id_deposito: Optional[int] = Query(
+        None, ge=1, description="Deposit/Warehouse ID for stock resolution"
     ),
     search: Optional[str] = Query(None, description="Search term filter"),
     id_familia: Optional[str] = Query(None, description="Family ID filter"),
@@ -115,7 +124,7 @@ async def list_articles(
         id_familia=id_familia,
         id_grupo=id_grupo,
         fue_auditado=fue_auditado,
-        deposit_id=id_deposito,
+        deposit_id=id_deposito if id_deposito is not None else _default_deposit_id(),
         active_session_id=session.session_id,
         tenant_id=tenant_id,
     )
@@ -167,8 +176,8 @@ async def list_families(
 )
 async def get_article(
     id_articulo: str = Path(..., description="Article code"),
-    id_deposito: int = Query(
-        1, ge=1, description="Deposit/Warehouse ID for stock resolution"
+    id_deposito: Optional[int] = Query(
+        None, ge=1, description="Deposit/Warehouse ID for stock resolution"
     ),
     claims: dict = Depends(get_current_user_claims),
     orchestrator: ArticleCatalogOrchestrator = Depends(
@@ -184,7 +193,7 @@ async def get_article(
     )
     article = await orchestrator.get_enriched_article(
         id_articulo=id_articulo,
-        deposit_id=id_deposito,
+        deposit_id=id_deposito if id_deposito is not None else _default_deposit_id(),
         active_session_id=session.session_id,
         tenant_id=tenant_id,
     )

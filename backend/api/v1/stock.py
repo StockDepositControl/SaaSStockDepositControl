@@ -1,3 +1,4 @@
+import os
 from typing import Optional, Union
 
 from backend.api.dependencies.auth import RoleChecker, extract_tenant_id
@@ -33,6 +34,14 @@ require_audit_roles = RoleChecker(
 
 # Registering audits is a field operation: administrators are excluded
 require_audit_writer_roles = RoleChecker(allowed_roles=["supervisor", "auditor"])
+
+
+def _default_deposit_id() -> int:
+    try:
+        val = int(os.getenv("DEFAULT_DEPOSIT_ID", "1"))
+        return val if val >= 1 else 1
+    except ValueError:
+        return 1
 
 
 def _enforce_branch_scope(claims: dict, requested_branch_id: Optional[int]) -> int:
@@ -80,7 +89,7 @@ async def register_single_audit(
 
     updates = {"id_sucursal": resolved_sucursal}
     if entry.id_deposito is None:
-        updates["id_deposito"] = 1
+        updates["id_deposito"] = _default_deposit_id()
 
     effective_entry = entry.model_copy(update=updates)
 
@@ -115,18 +124,39 @@ async def get_article_stock_position(
     is_admin = user_role == "administrador"
 
     resolved_sucursal = _enforce_branch_scope(claims, id_sucursal)
-    resolved_deposito = id_deposito if id_deposito is not None else 1
+    resolved_deposito = (
+        id_deposito if id_deposito is not None else _default_deposit_id()
+    )
 
     # 1. Fetch Article Metadata
     article = await search_service.get_article_by_id(id_articulo)
 
-    # 2. Fetch Stock Position using fallback logic
-    stock_pos = await audit_service.stock_lookup_service.get_effective_stock(
-        tenant_id=tenant_id_int,
-        id_sucursal=resolved_sucursal,
-        id_deposito=resolved_deposito,
-        id_articulo=id_articulo,
-    )
+    # 2. Fetch Stock Position scoped to active session when work_session_service exists
+    session_id = None
+    ws_service = getattr(audit_service, "work_session_service", None)
+    if ws_service is not None and hasattr(ws_service, "get_or_create_active_session"):
+        active_session = await ws_service.get_or_create_active_session(
+            tenant_id=str(tenant_id_int),
+            branch_id=resolved_sucursal,
+        )
+        if active_session is not None:
+            session_id = active_session.session_id
+
+    if session_id is not None:
+        stock_pos = await audit_service.stock_lookup_service.get_effective_stock(
+            tenant_id=tenant_id_int,
+            id_sucursal=resolved_sucursal,
+            id_deposito=resolved_deposito,
+            id_articulo=id_articulo,
+            session_id=session_id,
+        )
+    else:
+        stock_pos = await audit_service.stock_lookup_service.get_effective_stock(
+            tenant_id=tenant_id_int,
+            id_sucursal=resolved_sucursal,
+            id_deposito=resolved_deposito,
+            id_articulo=id_articulo,
+        )
 
     # 3. Combine Data
     stock_real = stock_pos.stock_real if stock_pos else 0
@@ -173,7 +203,7 @@ async def register_batch_audit(
         resolved_sucursal = _enforce_branch_scope(claims, item.id_sucursal)
         updates = {"id_sucursal": resolved_sucursal}
         if item.id_deposito is None:
-            updates["id_deposito"] = 1
+            updates["id_deposito"] = _default_deposit_id()
         normalized_items.append(item.model_copy(update=updates))
 
     effective_batch = AuditBatchInput(items=normalized_items)
@@ -198,13 +228,16 @@ async def register_batch_audit(
     responses={200: {"model": Union[DashboardKPIsResponse, DashboardKPIsPublicOut]}},
 )
 async def get_dashboard_kpis(
-    id_deposito: int = Query(1, ge=1, description="Warehouse ID"),
+    id_deposito: Optional[int] = Query(None, ge=1, description="Warehouse ID"),
     claims: dict = Depends(require_audit_roles),
     service: StockKPIService = Depends(get_stock_kpi_service),
     work_session_service: WorkSessionService = Depends(get_work_session_service),
 ) -> Union[DashboardKPIsResponse, DashboardKPIsPublicOut]:
     tenant_id = str(extract_tenant_id(claims))
     branch_id = claims.get("branch_id") or 1
+    resolved_deposito = (
+        id_deposito if id_deposito is not None else _default_deposit_id()
+    )
     session = await work_session_service.get_or_create_active_session(
         tenant_id=tenant_id, branch_id=branch_id
     )
@@ -213,7 +246,7 @@ async def get_dashboard_kpis(
     return await service.get_dashboard_kpis(
         tenant_id=tenant_id,
         branch_id=branch_id,
-        deposit_id=id_deposito,
+        deposit_id=resolved_deposito,
         session_id=session.session_id,
         is_admin=is_admin,
     )

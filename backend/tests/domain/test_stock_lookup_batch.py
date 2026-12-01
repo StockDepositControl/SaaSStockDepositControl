@@ -56,6 +56,7 @@ async def test_get_effective_stocks_batch_audit_overrides_stock(
     mock_audit_repo.get_latest_audits_for_articles.assert_called_once_with(
         session_id=10,
         article_ids=["A1", "A2"],
+        deposit_id=1,
     )
     # Only remaining IDs (A2) should be queried in stock_repo
     mock_stock_repo.get_stock_positions_batch.assert_called_once_with(

@@ -83,20 +83,29 @@ class AuditRepositoryPort(ABC):
 
     @abstractmethod
     async def get_latest_audit_record(
-        self, tenant_id: int, id_sucursal: int, id_deposito: int, id_articulo: str
+        self,
+        tenant_id: int,
+        id_sucursal: int,
+        id_deposito: int,
+        id_articulo: str,
+        session_id: Optional[int] = None,
     ) -> Optional[AuditRecord]:
         """
-        Retrieves the most recent audit record for an article in a specific deposit.
+        Retrieves the most recent audit record for an article in a specific deposit,
+        optionally scoped to a specific WorkSession.
         """
         pass
 
     @abstractmethod
     async def get_latest_audits_for_articles(
-        self, session_id: int, article_ids: List[str]
+        self,
+        session_id: int,
+        article_ids: List[str],
+        deposit_id: Optional[int] = None,
     ) -> Dict[str, int]:
         """
         Retrieves the latest audit quantity for multiple articles within a specific
-        session.
+        session (and deposit when provided).
         Returns a mapping of {id_articulo: audit_quantity}.
         """
         pass

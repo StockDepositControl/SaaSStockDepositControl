@@ -283,6 +283,7 @@ async def test_register_single_audit_no_active_session_raises(
     mock_work_session_service,
 ):
     mock_work_session_service.get_active_session_id.return_value = None
+    mock_work_session_service.get_or_create_active_session.return_value = None
     mock_audit_repo.get_latest_audit_record.return_value = None
     mock_stock_repo.get_stock_position.return_value = StockPorDeposito(
         id_empresa=1,
