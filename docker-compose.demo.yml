@@ -1,0 +1,44 @@
+# Live demo override: builds local sources, enables demo quick-login and adds a
+# zero-config Cloudflare Quick Tunnel (HTTPS for the mobile camera scanner).
+#   ./scripts/devops/demo.sh start            (recommended)
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml \
+#     --profile with-db --profile demo --profile quick-tunnel up -d --build
+# Never use this file for production: it exposes one-click demo logins.
+
+services:
+  backend:
+    build:
+      context: ./backend
+    # Local tag so demo builds never shadow the GHCR release tags.
+    image: saas-stock-backend:demo-local
+
+  seed:
+    build:
+      context: ./backend
+    image: saas-stock-backend:demo-local
+
+  web:
+    build:
+      context: ./frontend-web
+    image: saas-stock-web:demo-local
+    environment:
+      # Read at request time by the /login Server Component (no rebuild needed).
+      DEMO_MODE: "true"
+
+  proxy:
+    environment:
+      # Plain HTTP on :8080 even if .env configures a public domain; the tunnel
+      # terminates TLS.
+      SERVER_NAME: ":8080"
+
+  quick-tunnel:
+    profiles: ["quick-tunnel"]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    # The image entrypoint is `cloudflared`; the public trycloudflare.com URL is
+    # printed in the container logs.
+    command: ["tunnel", "--no-autoupdate", "--url", "http://proxy:8080"]
+    depends_on:
+      - proxy
+    networks:
+      - backend-net
