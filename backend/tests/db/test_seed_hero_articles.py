@@ -3,6 +3,7 @@
 import re
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from backend.adapters.repositories.models import (
@@ -14,6 +15,8 @@ from backend.adapters.repositories.models import (
 )
 from backend.scripts.seed import HERO_ARTICLES, ean13_with_check_digit, run_seed
 from sqlalchemy import func, select
+
+BARCODES_HTML = Path(__file__).resolve().parents[3] / "docs" / "demo" / "barcodes.html"
 
 EXPECTED_HEROES = {
     "DEMO-001": ("01", Decimal("2450.00"), 20, "7790001000019"),
@@ -194,3 +197,55 @@ async def test_seed_heroes_excluded_from_ghost_items(async_sessions, db_engines)
             )
         ).scalar_one()
         assert int(st) == stock
+
+
+# --- docs/demo/barcodes.html -------------------------------------------------
+
+_L = ["0001101", "0011001", "0010011", "0111101", "0100011",
+      "0110001", "0101111", "0111011", "0110111", "0001011"]  # fmt: skip
+_G = ["0100111", "0110011", "0011011", "0100001", "0011101",
+      "0111001", "0000101", "0010001", "0001001", "0010111"]  # fmt: skip
+_R = ["1110010", "1100110", "1101100", "1000010", "1011100",
+      "1001110", "1010000", "1000100", "1001000", "1110100"]  # fmt: skip
+_PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG",
+           "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"]  # fmt: skip
+
+
+def _ean13_modules(code: str) -> str:
+    """Reference 95-module EAN-13 bit pattern (1 = bar)."""
+    parity = _PARITY[int(code[0])]
+    left = "".join(
+        (_L if p == "L" else _G)[int(d)] for p, d in zip(parity, code[1:7], strict=True)
+    )
+    right = "".join(_R[int(d)] for d in code[7:])
+    return "101" + left + "01010" + right + "101"
+
+
+def _svg_modules(svg: str) -> str:
+    """Rebuild the module pattern from <rect x=.. width=..> bars (1 unit/module)."""
+    bits = ["0"] * 95
+    for x, w in re.findall(r'<rect[^>]*\bx="(\d+)"[^>]*\bwidth="(\d+)"', svg):
+        for i in range(int(x) - 10, int(x) - 10 + int(w)):  # 10-module quiet zone
+            bits[i] = "1"
+    return "".join(bits)
+
+
+def test_barcode_sheet_is_offline_and_renders_valid_ean13_svgs():
+    html = BARCODES_HTML.read_text(encoding="utf-8")
+
+    assert not re.search(r"https?://", html), "sheet must not reference the network"
+
+    svgs = re.findall(r'<svg[^>]*data-ean="(\d{13})"[^>]*>(.*?)</svg>', html, re.S)
+    assert [code for code, _ in svgs] == [h[3] for h in EXPECTED_HEROES.values()]
+    for code, body in svgs:
+        assert _gs1_valid(code)
+        assert _svg_modules(body) == _ean13_modules(code), code
+
+
+def test_barcode_sheet_cards_show_product_details_and_demo_actions():
+    html = BARCODES_HTML.read_text(encoding="utf-8")
+    for hero in HERO_ARTICLES:
+        assert hero["id"] in html
+        assert hero["name"] in html
+    for snippet in ("21%", "0%", "Baja 17", "Exacto 30", "Alta 18", "Sin Stock"):
+        assert snippet in html
