@@ -47,6 +47,55 @@ from backend.adapters.repositories.models import (  # noqa: E402
 from backend.adapters.security.password_hasher import BcryptPasswordHasher  # noqa: E402
 
 
+def ean13_with_check_digit(body: str) -> str:
+    """Append the GS1 modulo-10 check digit (weights 1,3,1,3... from the left)."""
+    if len(body) != 12 or not body.isdigit():
+        raise ValueError(f"EAN-13 body must be exactly 12 digits, got {body!r}")
+    total = sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(body))
+    return body + str((10 - total % 10) % 10)
+
+
+# Deterministic live-demo articles. Lots are (lote, days_from_today, stock_real).
+HERO_ARTICLES = [
+    {
+        "id": "DEMO-001",
+        "name": "Ibuprofeno 600mg x 20 comp",
+        "family": "01",
+        "price": Decimal("2450.00"),
+        "stock": 20,
+        "barcode": ean13_with_check_digit("779000100001"),
+        "lots": [("D001-EXP", -45, 10), ("D001-NEAR", 15, 10)],
+    },
+    {
+        "id": "DEMO-002",
+        "name": "Amoxicilina 500mg x 16 comp",
+        "family": "01",
+        "price": Decimal("3800.00"),
+        "stock": 30,
+        "barcode": ean13_with_check_digit("779000100002"),
+        "lots": [("D002-A", 180, 30)],
+    },
+    {
+        "id": "DEMO-003",
+        "name": "Crema Hidratante Dermaglós 200g",
+        "family": "02",
+        "price": Decimal("8500.00"),
+        "stock": 15,
+        "barcode": ean13_with_check_digit("779000100003"),
+        "lots": [("D003-A", 240, 15)],
+    },
+    {
+        "id": "DEMO-004",
+        "name": "Protector Solar FPS 50 150ml",
+        "family": "03",
+        "price": Decimal("11200.00"),
+        "stock": 0,
+        "barcode": ean13_with_check_digit("779000100004"),
+        "lots": [("D004-A", 180, 0)],
+    },
+]
+
+
 def resolve_seed_urls(
     database_url: str = None,
     url_articles: str = None,
@@ -245,11 +294,17 @@ async def run_seed(
             await s_analytics.raw_session.flush()
             marca_ids = [m.id_marca for m in marcas]
 
-            # 5. Seed Articles (State C: 50% Medicamentos exempt, 50% Taxable)
-            articulos = []
+            # 5. Seed Articles (State C: 50% Medicamentos exempt, 50% Taxable).
+            # Hero SKUs count towards both the total and the fiscal mix.
+            heroes = HERO_ARTICLES if count >= len(HERO_ARTICLES) else []
+            random_count = count - len(heroes)
             half_count = count // 2
-            for i in range(count):
-                is_med = i < half_count
+            random_med_count = half_count - sum(
+                1 for h in heroes if h["family"] == med_fam_id
+            )
+            articulos = []
+            for i in range(random_count):
+                is_med = i < random_med_count
                 f_id = med_fam_id if is_med else random.choice(taxable_fam_ids)
                 g_id = f"{random.randint(1, 3):02d}"
                 price_val = Decimal(str(round(random.uniform(150.0, 12500.0), 2)))
@@ -271,7 +326,19 @@ async def run_seed(
                     pcio_com_siva=price_val,
                 )
                 articulos.append(art)
-            s_articles.raw_session.add_all(articulos)
+            hero_articulos = [
+                Articulo(
+                    id_articulo=h["id"].ljust(25),
+                    presentacion=h["name"],
+                    des_articulo=h["name"],
+                    id_marca=marca_ids[0],
+                    id_familia=h["family"],
+                    id_grupo="01",
+                    pcio_com_siva=h["price"],
+                )
+                for h in heroes
+            ]
+            s_articles.raw_session.add_all(articulos + hero_articulos)
             await s_articles.raw_session.flush()
             await s_users.raw_session.flush()
             await s_analytics.raw_session.flush()
@@ -281,8 +348,9 @@ async def run_seed(
             lotes = []
             barcodes = []
 
-            ghost_count_target = math.ceil(count * ghost_rate)
-            ghost_indices = set(random.sample(range(count), ghost_count_target))
+            # Ghosts and pre-seeded audits only sample random (non-hero) articles.
+            ghost_count_target = min(math.ceil(count * ghost_rate), random_count)
+            ghost_indices = set(random.sample(range(random_count), ghost_count_target))
 
             for idx, art in enumerate(articulos):
                 empresa = 1
@@ -330,6 +398,36 @@ async def run_seed(
                             id_articulo=art.id_articulo,
                             lote=f"L{idx:04d}{l_idx + 1}"[:10],
                             vencimiento=vencimiento_date.strftime("%Y-%m-%d"),
+                            stock_real=lote_stock,
+                        )
+                    )
+
+            hero_sucursal, hero_deposito = valid_deposito_pairs[0]
+            for h in heroes:
+                hero_id = h["id"].ljust(25)
+                stocks.append(
+                    StockPorDeposito(
+                        id_empresa=1,
+                        id_sucursal=hero_sucursal,
+                        id_deposito=hero_deposito,
+                        id_articulo=hero_id,
+                        stock_real=h["stock"],
+                    )
+                )
+                barcodes.append(
+                    CodigoBarraArticulo(id_articulo=hero_id, cod_barra=h["barcode"])
+                )
+                for lote, days_offset, lote_stock in h["lots"]:
+                    lotes.append(
+                        LotePorDeposito(
+                            id_empresa=1,
+                            id_sucursal=hero_sucursal,
+                            id_deposito=hero_deposito,
+                            id_articulo=hero_id,
+                            lote=lote,
+                            vencimiento=(
+                                date.today() + timedelta(days=days_offset)
+                            ).strftime("%Y-%m-%d"),
                             stock_real=lote_stock,
                         )
                     )
@@ -618,8 +716,9 @@ async def run_seed(
                         )
                     )
                     art_ref = next(
-                        (a for a in articulos if a.id_articulo == lot.id_articulo),
-                        articulos[0],
+                        a
+                        for a in articulos + hero_articulos
+                        if a.id_articulo == lot.id_articulo
                     )
                     amt_at_risk = Decimal(str(lot.stock_real)) * Decimal(
                         str(art_ref.pcio_com_siva)
@@ -648,8 +747,9 @@ async def run_seed(
             expired_count = sum(1 for lote in lotes if lote.vencimiento < today_str)
             print("✅ Seeding Complete!")
             print(
-                f"   • Articles: {len(articulos)} (Medicamentos: {half_count}, "
-                f"Taxable: {count - half_count})"
+                f"   • Articles: {len(articulos) + len(hero_articulos)} "
+                f"(Medicamentos: {half_count}, Taxable: {count - half_count}, "
+                f"Hero SKUs: {len(hero_articulos)})"
             )
             print(f"   • Stock rows: {len(stocks)} (Ghost Items: {ghost_count_target})")
             print(f"   • Barcodes: {len(barcodes)}")
