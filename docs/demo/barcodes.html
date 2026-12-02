@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Demo – Hero SKU Barcodes (EAN-13)</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #111; }
+    body { margin: 24px; background: #f4f4f5; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .intro { margin: 0 0 20px; color: #444; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; }
+    .card { background: #fff; border: 1px solid #d4d4d8; border-radius: 8px; padding: 16px; break-inside: avoid; }
+    .card header { display: flex; justify-content: space-between; align-items: center; }
+    .sku { font-family: ui-monospace, monospace; font-weight: 700; }
+    .action { background: #111; color: #fff; border-radius: 4px; padding: 2px 8px; font-size: 13px; }
+    .card h2 { font-size: 16px; margin: 8px 0 4px; }
+    .meta, .hint { font-size: 13px; color: #444; margin: 4px 0; }
+    svg { display: block; margin: 12px auto; max-width: 100%; height: auto; }
+    svg text { font-family: ui-monospace, monospace; font-size: 9px; fill: #000; }
+    @media print { body { background: #fff; margin: 0; } .card { border-color: #999; } }
+  </style>
+</head>
+<body>
+  <h1>Live Demo – Hero SKU Barcodes (EAN-13)</h1>
+  <p class="intro">Print this page or open it on a second screen, then scan each barcode from the mobile audit screen. Works fully offline. Codes match the deterministic Hero SKUs created by <code>backend/scripts/seed.py</code>.</p>
+  <main class="grid">
+    <article class="card">
+      <header><span class="sku">DEMO-001</span><span class="action">Baja 17</span></header>
+      <h2>Ibuprofeno 600mg x 20 comp</h2>
+      <p class="meta">Medicamentos (01) · IVA 0% · Theoretical stock: <strong>20</strong></p>
+      <svg data-ean="7790001000019" viewBox="0 0 115 84" width="345" height="252" role="img" aria-label="EAN-13 7790001000019"><rect class="bg" width="100%" height="100%" fill="#fff"/><g fill="#000"><rect x="10" y="4" width="1" height="70"/><rect x="12" y="4" width="1" height="70"/><rect x="14" y="4" width="3" height="62"/><rect x="18" y="4" width="2" height="62"/><rect x="22" y="4" width="1" height="62"/><rect x="24" y="4" width="3" height="62"/><rect x="30" y="4" width="2" height="62"/><rect x="33" y="4" width="1" height="62"/><rect x="35" y="4" width="1" height="62"/><rect x="38" y="4" width="3" height="62"/><rect x="44" y="4" width="2" height="62"/><rect x="47" y="4" width="1" height="62"/><rect x="49" y="4" width="2" height="62"/><rect x="53" y="4" width="2" height="62"/><rect x="56" y="4" width="1" height="70"/><rect x="58" y="4" width="1" height="70"/><rect x="60" y="4" width="3" height="62"/><rect x="65" y="4" width="1" height="62"/><rect x="67" y="4" width="3" height="62"/><rect x="72" y="4" width="1" height="62"/><rect x="74" y="4" width="3" height="62"/><rect x="79" y="4" width="1" height="62"/><rect x="81" y="4" width="3" height="62"/><rect x="86" y="4" width="1" height="62"/><rect x="88" y="4" width="2" height="62"/><rect x="92" y="4" width="2" height="62"/><rect x="95" y="4" width="3" height="62"/><rect x="99" y="4" width="1" height="62"/><rect x="102" y="4" width="1" height="70"/><rect x="104" y="4" width="1" height="70"/></g><g class="digits"><text x="4" y="80">7</text><text x="31" y="80" text-anchor="middle">790001</text><text x="78" y="80" text-anchor="middle">000019</text></g></svg>
+      <p class="hint">Scan, count 3 units → shrinkage of 17. Lots: one expired (-45d) and one near expiry (+15d).</p>
+    </article>
+    <article class="card">
+      <header><span class="sku">DEMO-002</span><span class="action">Exacto 30</span></header>
+      <h2>Amoxicilina 500mg x 16 comp</h2>
+      <p class="meta">Medicamentos (01) · IVA 0% · Theoretical stock: <strong>30</strong></p>
+      <svg data-ean="7790001000026" viewBox="0 0 115 84" width="345" height="252" role="img" aria-label="EAN-13 7790001000026"><rect class="bg" width="100%" height="100%" fill="#fff"/><g fill="#000"><rect x="10" y="4" width="1" height="70"/><rect x="12" y="4" width="1" height="70"/><rect x="14" y="4" width="3" height="62"/><rect x="18" y="4" width="2" height="62"/><rect x="22" y="4" width="1" height="62"/><rect x="24" y="4" width="3" height="62"/><rect x="30" y="4" width="2" height="62"/><rect x="33" y="4" width="1" height="62"/><rect x="35" y="4" width="1" height="62"/><rect x="38" y="4" width="3" height="62"/><rect x="44" y="4" width="2" height="62"/><rect x="47" y="4" width="1" height="62"/><rect x="49" y="4" width="2" height="62"/><rect x="53" y="4" width="2" height="62"/><rect x="56" y="4" width="1" height="70"/><rect x="58" y="4" width="1" height="70"/><rect x="60" y="4" width="3" height="62"/><rect x="65" y="4" width="1" height="62"/><rect x="67" y="4" width="3" height="62"/><rect x="72" y="4" width="1" height="62"/><rect x="74" y="4" width="3" height="62"/><rect x="79" y="4" width="1" height="62"/><rect x="81" y="4" width="3" height="62"/><rect x="86" y="4" width="1" height="62"/><rect x="88" y="4" width="2" height="62"/><rect x="91" y="4" width="2" height="62"/><rect x="95" y="4" width="1" height="62"/><rect x="97" y="4" width="1" height="62"/><rect x="102" y="4" width="1" height="70"/><rect x="104" y="4" width="1" height="70"/></g><g class="digits"><text x="4" y="80">7</text><text x="31" y="80" text-anchor="middle">790001</text><text x="78" y="80" text-anchor="middle">000026</text></g></svg>
+      <p class="hint">Scan, count 30 units → exact match, no difference.</p>
+    </article>
+    <article class="card">
+      <header><span class="sku">DEMO-003</span><span class="action">Alta 18</span></header>
+      <h2>Crema Hidratante Dermaglós 200g</h2>
+      <p class="meta">Perfumería (02) · IVA 21% · Theoretical stock: <strong>15</strong></p>
+      <svg data-ean="7790001000033" viewBox="0 0 115 84" width="345" height="252" role="img" aria-label="EAN-13 7790001000033"><rect class="bg" width="100%" height="100%" fill="#fff"/><g fill="#000"><rect x="10" y="4" width="1" height="70"/><rect x="12" y="4" width="1" height="70"/><rect x="14" y="4" width="3" height="62"/><rect x="18" y="4" width="2" height="62"/><rect x="22" y="4" width="1" height="62"/><rect x="24" y="4" width="3" height="62"/><rect x="30" y="4" width="2" height="62"/><rect x="33" y="4" width="1" height="62"/><rect x="35" y="4" width="1" height="62"/><rect x="38" y="4" width="3" height="62"/><rect x="44" y="4" width="2" height="62"/><rect x="47" y="4" width="1" height="62"/><rect x="49" y="4" width="2" height="62"/><rect x="53" y="4" width="2" height="62"/><rect x="56" y="4" width="1" height="70"/><rect x="58" y="4" width="1" height="70"/><rect x="60" y="4" width="3" height="62"/><rect x="65" y="4" width="1" height="62"/><rect x="67" y="4" width="3" height="62"/><rect x="72" y="4" width="1" height="62"/><rect x="74" y="4" width="3" height="62"/><rect x="79" y="4" width="1" height="62"/><rect x="81" y="4" width="3" height="62"/><rect x="86" y="4" width="1" height="62"/><rect x="88" y="4" width="1" height="62"/><rect x="93" y="4" width="1" height="62"/><rect x="95" y="4" width="1" height="62"/><rect x="100" y="4" width="1" height="62"/><rect x="102" y="4" width="1" height="70"/><rect x="104" y="4" width="1" height="70"/></g><g class="digits"><text x="4" y="80">7</text><text x="31" y="80" text-anchor="middle">790001</text><text x="78" y="80" text-anchor="middle">000033</text></g></svg>
+      <p class="hint">Scan, count 33 units → surplus (addition) of 18.</p>
+    </article>
+    <article class="card">
+      <header><span class="sku">DEMO-004</span><span class="action">Sin Stock</span></header>
+      <h2>Protector Solar FPS 50 150ml</h2>
+      <p class="meta">Cosmética (03) · IVA 21% · Theoretical stock: <strong>0</strong></p>
+      <svg data-ean="7790001000040" viewBox="0 0 115 84" width="345" height="252" role="img" aria-label="EAN-13 7790001000040"><rect class="bg" width="100%" height="100%" fill="#fff"/><g fill="#000"><rect x="10" y="4" width="1" height="70"/><rect x="12" y="4" width="1" height="70"/><rect x="14" y="4" width="3" height="62"/><rect x="18" y="4" width="2" height="62"/><rect x="22" y="4" width="1" height="62"/><rect x="24" y="4" width="3" height="62"/><rect x="30" y="4" width="2" height="62"/><rect x="33" y="4" width="1" height="62"/><rect x="35" y="4" width="1" height="62"/><rect x="38" y="4" width="3" height="62"/><rect x="44" y="4" width="2" height="62"/><rect x="47" y="4" width="1" height="62"/><rect x="49" y="4" width="2" height="62"/><rect x="53" y="4" width="2" height="62"/><rect x="56" y="4" width="1" height="70"/><rect x="58" y="4" width="1" height="70"/><rect x="60" y="4" width="3" height="62"/><rect x="65" y="4" width="1" height="62"/><rect x="67" y="4" width="3" height="62"/><rect x="72" y="4" width="1" height="62"/><rect x="74" y="4" width="3" height="62"/><rect x="79" y="4" width="1" height="62"/><rect x="81" y="4" width="3" height="62"/><rect x="86" y="4" width="1" height="62"/><rect x="88" y="4" width="1" height="62"/><rect x="90" y="4" width="3" height="62"/><rect x="95" y="4" width="3" height="62"/><rect x="100" y="4" width="1" height="62"/><rect x="102" y="4" width="1" height="70"/><rect x="104" y="4" width="1" height="70"/></g><g class="digits"><text x="4" y="80">7</text><text x="31" y="80" text-anchor="middle">790001</text><text x="78" y="80" text-anchor="middle">000040</text></g></svg>
+      <p class="hint">Scan → theoretical stock is zero (out-of-stock scenario).</p>
+    </article>
+  </main>
+</body>
+</html>
