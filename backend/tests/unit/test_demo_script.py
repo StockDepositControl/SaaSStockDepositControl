@@ -312,6 +312,112 @@ def test_stop_downs_every_profile_and_keeps_volumes(sandbox):
     assert " -v" not in downs[0] and "--volumes" not in downs[0]
 
 
+# --- tunnels ------------------------------------------------------------------
+
+QUICK_LOG = (
+    "INF Requesting new quick Tunnel on trycloudflare.com...\n"
+    "INF |  https://old-stale-url.trycloudflare.com  |\n"
+    "INF |  https://brave-demo-fox.trycloudflare.com  |\n"
+)
+
+
+def test_start_opens_quick_tunnel_and_prints_its_url(sandbox):
+    result, calls = run_demo(sandbox, "start", env={"STUB_TUNNEL_LOG": QUICK_LOG})
+
+    assert result.returncode == 0, result.stderr
+    ups = compose_calls(calls, "up")
+    assert len(ups) == 2
+    assert "--profile quick-tunnel" in ups[1] and ups[1].endswith("quick-tunnel")
+    assert compose_calls(calls, "logs")
+    assert "https://brave-demo-fox.trycloudflare.com" in result.stdout
+    assert "old-stale-url" not in result.stdout
+    # The tunnel is opened only after the stack is healthy and seeded.
+    assert calls.index(compose_calls(calls, "run")[0]) < calls.index(ups[1])
+
+
+def test_start_reports_pending_quick_tunnel_after_timeout(sandbox):
+    result, calls = run_demo(sandbox, "start", env={"TUNNEL_TIMEOUT": "3"})
+
+    assert result.returncode == 0, result.stderr
+    assert "trycloudflare" not in result.stdout.split("HTTPS tunnel")[1].split("\n")[0]
+    assert "tunnel url" in result.stderr.lower()
+    assert len(compose_calls(calls, "logs")) == 4  # t = 0, 1, 2, 3
+
+
+def test_start_uses_named_tunnel_when_token_is_configured(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(
+        SAFE_ENV
+        + "CLOUDFLARE_TUNNEL_TOKEN=tok-secret-123\n"
+        + "DEMO_PUBLIC_URL=https://demo.example.com\n"
+    )
+
+    result, calls = run_demo(sandbox, "start")
+
+    assert result.returncode == 0, result.stderr
+    ups = compose_calls(calls, "up")
+    assert "--profile tunnel" in ups[1] and ups[1].endswith("cloudflared")
+    assert not any("quick-tunnel" in c for c in ups)
+    assert "https://demo.example.com" in result.stdout
+    assert "tok-secret-123" not in result.stdout + result.stderr
+
+
+def test_named_tunnel_without_public_url_points_to_zero_trust(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(SAFE_ENV + "CLOUDFLARE_TUNNEL_TOKEN=tok\n")
+    result, _ = run_demo(sandbox, "start")
+    assert result.returncode == 0, result.stderr
+    assert "Zero Trust" in result.stdout
+
+
+def test_tunnel_command_starts_quick_tunnel_and_prints_url(sandbox):
+    result, calls = run_demo(sandbox, "tunnel", env={"STUB_TUNNEL_LOG": QUICK_LOG})
+
+    assert result.returncode == 0, result.stderr
+    assert compose_calls(calls, "up")[0].endswith("quick-tunnel")
+    assert "https://brave-demo-fox.trycloudflare.com" in result.stdout
+
+
+def test_tunnel_command_fails_when_url_never_appears(sandbox):
+    result, _ = run_demo(sandbox, "tunnel", env={"TUNNEL_TIMEOUT": "2"})
+    assert result.returncode != 0
+
+
+def test_tunnel_command_refuses_external_database(sandbox):
+    # A public tunnel with one-click demo logins must never front real data.
+    _, root = sandbox
+    (root / ".env").write_text(SAFE_ENV + "DB_HOST=erp.internal\n")
+    result, calls = run_demo(sandbox, "tunnel", env={"STUB_TUNNEL_LOG": QUICK_LOG})
+    assert result.returncode != 0
+    assert not compose_calls(calls, "up")
+
+
+# --- status --------------------------------------------------------------------
+
+
+def test_status_reports_containers_health_and_quick_tunnel(sandbox):
+    result, calls = run_demo(
+        sandbox,
+        "status",
+        env={"STUB_PS": "proxy\nquick-tunnel", "STUB_TUNNEL_LOG": QUICK_LOG},
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert compose_calls(calls, "ps")
+    assert "healthy" in result.stdout.lower()
+    assert "https://brave-demo-fox.trycloudflare.com" in result.stdout
+
+
+def test_status_reports_unreachable_stack_without_tunnel(sandbox):
+    result, calls = run_demo(
+        sandbox, "status", env={"STUB_UNHEALTHY": "1", "STUB_PS": "proxy"}
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "unreachable" in result.stdout.lower()
+    assert not compose_calls(calls, "logs")
+
+
 # --- docker-compose.demo.yml (S4) -------------------------------------------
 
 

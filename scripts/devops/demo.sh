@@ -4,6 +4,8 @@
 #
 #   demo.sh start [--no-tunnel] [--build]   bootstrap .env, start stack, seed
 #   demo.sh reset                           re-seed the running stack (~3s)
+#   demo.sh tunnel                          start/show the HTTPS tunnel
+#   demo.sh status                          containers, health and tunnel URL
 #   demo.sh stop                            stop every demo container (keeps volumes)
 #
 # Demo only: seeding wipes all rows, so the script refuses to run against any
@@ -20,6 +22,8 @@ ENV_EXAMPLE="${PROJECT_ROOT}/.env.example"
 
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 HEALTH_INTERVAL="${HEALTH_INTERVAL:-5}"
+TUNNEL_TIMEOUT="${TUNNEL_TIMEOUT:-30}"
+TUNNEL_STATUS=""
 
 EXTERNAL_DB_URL_VARS=(DATABASE_URL ARTICLES_DATABASE_URL USERS_DATABASE_URL ANALYTICS_DATABASE_URL)
 ALL_PROFILES=(--profile with-db --profile demo --profile tunnel --profile quick-tunnel)
@@ -39,6 +43,9 @@ Commands:
   start [--no-tunnel] [--build]  Bootstrap .env, start the stack, wait for health,
                                  seed demo data and print the cheat sheet.
   reset                          Re-seed the running stack (no volume reset).
+  tunnel                         Start the HTTPS tunnel (named if CLOUDFLARE_TUNNEL_TOKEN
+                                 is set, otherwise a trycloudflare.com quick tunnel).
+  status                         Show containers, health and the quick-tunnel URL.
   stop                           Stop all demo containers (volumes are kept).
 EOF
 }
@@ -186,6 +193,50 @@ run_seed() {
         die "Seeding failed."
 }
 
+# --- Tunnels -----------------------------------------------------------------
+
+quick_tunnel_url() {
+    compose --profile quick-tunnel logs --no-color quick-tunnel 2>/dev/null |
+        grep -Eo 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true
+}
+
+wait_for_quick_tunnel_url() {
+    local elapsed=0 url
+    while :; do
+        url="$(quick_tunnel_url)"
+        if [ -n "${url}" ]; then
+            printf '%s' "${url}"
+            return 0
+        fi
+        [ "${elapsed}" -ge "${TUNNEL_TIMEOUT}" ] && return 1
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+}
+
+# Sets TUNNEL_STATUS; returns non-zero when no public URL could be determined.
+start_tunnel() {
+    if [ -n "$(effective_value CLOUDFLARE_TUNNEL_TOKEN)" ]; then
+        log_info "Starting named Cloudflare Tunnel..."
+        compose --profile with-db --profile tunnel up -d cloudflared
+        local public_url
+        public_url="$(effective_value DEMO_PUBLIC_URL)"
+        TUNNEL_STATUS="${public_url:-named tunnel running; open the public hostname configured in Cloudflare Zero Trust}"
+        return 0
+    fi
+
+    log_info "Starting Cloudflare Quick Tunnel (timeout ${TUNNEL_TIMEOUT}s)..."
+    compose --profile with-db --profile quick-tunnel up -d quick-tunnel
+    local url
+    if url="$(wait_for_quick_tunnel_url)"; then
+        TUNNEL_STATUS="${url}"
+        return 0
+    fi
+    TUNNEL_STATUS="pending (run: ./scripts/devops/demo.sh tunnel)"
+    log_warn "Quick tunnel URL not found within ${TUNNEL_TIMEOUT}s; check: docker compose logs quick-tunnel"
+    return 1
+}
+
 # --- Cheat sheet --------------------------------------------------------------
 
 print_cheat_sheet() {
@@ -238,11 +289,12 @@ cmd_start() {
     wait_for_health
     run_seed ${build[@]+"${build[@]}"}
 
-    local tunnel_line="disabled (--no-tunnel)"
+    TUNNEL_STATUS="disabled (--no-tunnel)"
     if [ "${tunnel}" = true ]; then
-        tunnel_line="not started (run: ./scripts/devops/demo.sh tunnel)"
+        # A missing tunnel URL must not fail an otherwise working local demo.
+        start_tunnel || true
     fi
-    print_cheat_sheet "${tunnel_line}"
+    print_cheat_sheet "${TUNNEL_STATUS}"
 }
 
 cmd_reset() {
@@ -253,6 +305,37 @@ cmd_reset() {
     run_seed
     wait_for_health
     log_info "Demo data reset."
+}
+
+cmd_tunnel() {
+    require_compose
+    [ -f "${ENV_FILE}" ] || die ".env not found; run 'demo.sh start' first."
+    # A public tunnel with one-click demo logins must never front real data.
+    guard_bundled_database
+    start_tunnel || die "Could not determine the tunnel URL."
+    log_info "HTTPS tunnel: ${TUNNEL_STATUS}"
+}
+
+cmd_status() {
+    require_compose
+    compose "${ALL_PROFILES[@]}" ps
+
+    if probe_health; then
+        log_info "Health: healthy ($(health_url))"
+    else
+        log_info "Health: unreachable ($(health_url))"
+    fi
+
+    local running url
+    running="$(compose "${ALL_PROFILES[@]}" ps --status running --services 2>/dev/null || true)"
+    if grep -qx 'quick-tunnel' <<< "${running}"; then
+        url="$(quick_tunnel_url)"
+        log_info "Quick tunnel: ${url:-starting (URL not in logs yet)}"
+    elif grep -qx 'cloudflared' <<< "${running}"; then
+        log_info "Named tunnel: running"
+    else
+        log_info "Tunnel: not running"
+    fi
 }
 
 cmd_stop() {
@@ -267,6 +350,8 @@ main() {
     case "${command}" in
         start) cmd_start "$@" ;;
         reset) cmd_reset ;;
+        tunnel) cmd_tunnel ;;
+        status) cmd_status ;;
         stop) cmd_stop ;;
         -h | --help | help) usage ;;
         *)
