@@ -22,7 +22,10 @@ case "$*" in
   *" logs "*) printf '%s\\n' "${STUB_TUNNEL_LOG:-}" ;;
   *" ps "*) printf '%s\\n' "${STUB_PS:-}" ;;
   *" run "*) exit "${STUB_SEED_RC:-0}" ;;
-  *" config "*) printf '%s\\n' "${STUB_CONFIG:-$SAFE_CONFIG}" ;;
+  *" config "*)
+    printf '%s\\n' "${STUB_CONFIG:-$SAFE_CONFIG}"
+    exit "${STUB_CONFIG_RC:-0}"
+    ;;
   *" up "*)
     case "$*" in
       *"${STUB_UP_FAIL:-__never__}"*) exit 1 ;;
@@ -217,9 +220,39 @@ def test_guard_refuses_values_resolved_by_compose(sandbox, command, config):
     assert "mysql://x@y" not in result.stdout + result.stderr
 
 
-def test_guard_fails_closed_when_compose_config_cannot_render(sandbox):
+def test_guard_fails_closed_when_compose_config_has_no_db_host(sandbox):
     result, calls = run_demo(sandbox, "start", env={"STUB_CONFIG": "not json"})
     assert result.returncode != 0
+    assert "DB_HOST not found" in result.stderr
+    assert not compose_calls(calls, "up")
+
+
+def test_guard_fails_closed_when_compose_config_cannot_render(sandbox):
+    # Even a safe-looking partial output is ignored when compose exits non-zero.
+    result, calls = run_demo(sandbox, "start", env={"STUB_CONFIG_RC": "1"})
+    assert result.returncode != 0
+    assert "could not render" in result.stderr
+    assert not compose_calls(calls, "up")
+
+
+def test_guard_strips_crlf_from_bundled_db_host(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(
+        SAFE_ENV.replace("DB_HOST=mariadb\n", "DB_HOST=mariadb\r\n")
+    )
+    result, _ = run_demo(sandbox, "start", "--no-tunnel")
+    assert result.returncode == 0, result.stderr
+
+
+def test_guard_rechecks_env_created_by_bootstrap(sandbox):
+    _, root = sandbox
+    (root / ".env").unlink()
+    (root / ".env.example").write_text("DB_HOST=erp.internal\n")
+
+    result, calls = run_demo(sandbox, "start", "--no-tunnel")
+
+    assert result.returncode != 0
+    assert "external database" in result.stderr.lower()
     assert not compose_calls(calls, "up")
 
 
@@ -290,6 +323,38 @@ def test_start_fills_only_empty_values_and_syncs_app_password(sandbox):
     assert values["DB_PASSWORD"] == values["MARIADB_APP_PASSWORD"]
     assert values["MARIADB_ROOT_PASSWORD"]
     assert "existing|pw" not in result.stdout + result.stderr
+
+
+def test_start_quotes_synced_password_with_special_characters(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(
+        SAFE_ENV.replace("DB_PASSWORD=apppw\n", "DB_PASSWORD=\n").replace(
+            "MARIADB_APP_PASSWORD=apppw\n", 'MARIADB_APP_PASSWORD="p$w #x "\n'
+        )
+    )
+
+    result, _ = run_demo(sandbox, "start", "--no-tunnel")
+
+    assert result.returncode == 0, result.stderr
+    # Single quotes: Compose reads the value literally (no $ interpolation,
+    # no comment stripping, spaces kept).
+    assert "DB_PASSWORD='p$w #x '\n" in (root / ".env").read_text()
+
+
+def test_start_refuses_to_sync_unquotable_password(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(
+        SAFE_ENV.replace("DB_PASSWORD=apppw\n", "DB_PASSWORD=\n").replace(
+            "MARIADB_APP_PASSWORD=apppw\n", 'MARIADB_APP_PASSWORD="it\'s $x"\n'
+        )
+    )
+
+    result, calls = run_demo(sandbox, "start", "--no-tunnel")
+
+    assert result.returncode != 0
+    assert "DB_PASSWORD" in result.stderr
+    assert "it's" not in result.stdout + result.stderr
+    assert not compose_calls(calls, "up")
 
 
 def test_start_respects_export_prefixed_and_spaced_values(sandbox):
