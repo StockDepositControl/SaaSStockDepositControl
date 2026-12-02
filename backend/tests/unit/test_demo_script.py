@@ -22,8 +22,21 @@ case "$*" in
   *" logs "*) printf '%s\\n' "${STUB_TUNNEL_LOG:-}" ;;
   *" ps "*) printf '%s\\n' "${STUB_PS:-}" ;;
   *" run "*) exit "${STUB_SEED_RC:-0}" ;;
+  *" config "*) printf '%s\\n' "${STUB_CONFIG:-$SAFE_CONFIG}" ;;
+  *" up "*)
+    case "$*" in
+      *"${STUB_UP_FAIL:-__never__}"*) exit 1 ;;
+    esac
+    ;;
 esac
 """
+
+# Shape of `docker compose config --format json` for a bundled-DB stack.
+SAFE_CONFIG = (
+    '{"services": {"seed": {"environment": {"DB_HOST": "mariadb", '
+    '"DATABASE_URL": "", "ARTICLES_DATABASE_URL": "", '
+    '"USERS_DATABASE_URL": "", "ANALYTICS_DATABASE_URL": ""}}}}'
+)
 
 CURL_STUB = """#!/usr/bin/env bash
 echo "curl $*" >> "$CALLS_LOG"
@@ -79,6 +92,7 @@ def run_demo(sandbox, *args, env=None):
         "HOME": str(tmp_path),
         "DEMO_ROOT": str(root),
         "CALLS_LOG": str(log),
+        "SAFE_CONFIG": SAFE_CONFIG,
         **(env or {}),
     }
     result = subprocess.run(
@@ -87,6 +101,7 @@ def run_demo(sandbox, *args, env=None):
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,  # a hang (e.g. an endless wait loop) fails instead of blocking
     )
     calls = log.read_text().splitlines() if log.exists() else []
     return result, calls
@@ -157,6 +172,75 @@ def test_guard_honours_shell_environment_overrides(sandbox, command):
     assert not compose_calls(calls, "run")
 
 
+@pytest.mark.parametrize("command", ["start", "reset", "tunnel"])
+@pytest.mark.parametrize(
+    "env_line",
+    [
+        "export DATABASE_URL=mysql+aiomysql://u:p@prod/db_articles",
+        "   DB_HOST=erp.internal",
+        "DB_HOST = erp.internal  # on-prem ERP",
+        "USERS_DATABASE_URL: mysql+aiomysql://u:p@prod/db_users",
+        'export   ARTICLES_DATABASE_URL="mysql+aiomysql://u:p@erp/db"',
+        "DB_HOST=erp.internal\r",
+    ],
+)
+def test_guard_parses_every_dotenv_form_compose_accepts(sandbox, command, env_line):
+    _, root = sandbox
+    (root / ".env").write_text(SAFE_ENV + env_line + "\n")
+
+    result, calls = run_demo(sandbox, command)
+
+    assert result.returncode != 0
+    assert "external database" in result.stderr.lower()
+    assert not compose_calls(calls, "up")
+    assert not compose_calls(calls, "run")
+
+
+@pytest.mark.parametrize("command", ["start", "reset", "tunnel"])
+@pytest.mark.parametrize(
+    "config",
+    [
+        '{"services": {"seed": {"environment": {"DB_HOST": "db.example.com"}}}}',
+        '{"services": {"seed": {"environment": {"DATABASE_URL": "mysql://x@y/z"}}}}',
+        '{"x": {"ANALYTICS_DATABASE_URL" : "mysql://x@y/db_analytics"}}',
+    ],
+)
+def test_guard_refuses_values_resolved_by_compose(sandbox, command, config):
+    # Compose may resolve values the script never sees in .env (other env
+    # files, interpolation); its rendered config is the source of truth.
+    result, calls = run_demo(sandbox, command, env={"STUB_CONFIG": config})
+
+    assert result.returncode != 0
+    assert "external database" in result.stderr.lower()
+    assert not compose_calls(calls, "up")
+    assert not compose_calls(calls, "run")
+    assert "mysql://x@y" not in result.stdout + result.stderr
+
+
+def test_guard_fails_closed_when_compose_config_cannot_render(sandbox):
+    result, calls = run_demo(sandbox, "start", env={"STUB_CONFIG": "not json"})
+    assert result.returncode != 0
+    assert not compose_calls(calls, "up")
+
+
+def test_guard_runs_before_env_bootstrap(sandbox):
+    _, root = sandbox
+    original = "DB_HOST=erp.internal\nDB_PASSWORD=erp-secret\n"
+    (root / ".env").write_text(original)
+
+    result, _ = run_demo(sandbox, "start")
+
+    assert result.returncode != 0
+    assert (root / ".env").read_text() == original
+
+
+def test_guard_accepts_bundled_mariadb_with_inline_comment(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(SAFE_ENV + "DB_HOST=mariadb  # bundled\n")
+    result, _ = run_demo(sandbox, "start", "--no-tunnel")
+    assert result.returncode == 0, result.stderr
+
+
 def test_guard_accepts_bundled_mariadb_and_empty_urls(sandbox):
     _, root = sandbox
     (root / ".env").write_text(SAFE_ENV + "DATABASE_URL=\nDB_HOST=\n")
@@ -206,6 +290,43 @@ def test_start_fills_only_empty_values_and_syncs_app_password(sandbox):
     assert values["DB_PASSWORD"] == values["MARIADB_APP_PASSWORD"]
     assert values["MARIADB_ROOT_PASSWORD"]
     assert "existing|pw" not in result.stdout + result.stderr
+
+
+def test_start_respects_export_prefixed_and_spaced_values(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(
+        "export SECRET_KEY=keep-this-secret-key-value-0123456789abcdef\n"
+        "DB_HOST=mariadb\n"
+        "  DB_PASSWORD = shared-pw\n"
+        "MARIADB_APP_PASSWORD=\n"
+        "MARIADB_ROOT_PASSWORD: rootpw\n"
+    )
+
+    result, _ = run_demo(sandbox, "start", "--no-tunnel")
+
+    assert result.returncode == 0, result.stderr
+    text = (root / ".env").read_text()
+    assert text.count("SECRET_KEY") == 1
+    assert "keep-this-secret-key-value-0123456789abcdef" in text
+    assert text.count("DB_PASSWORD") == 1
+    assert text.count("MARIADB_ROOT_PASSWORD") == 1
+    assert env_values(root)["MARIADB_APP_PASSWORD"] == "shared-pw"
+
+
+@pytest.mark.parametrize(
+    "var,value",
+    [
+        ("HEALTH_TIMEOUT", "abc"),
+        ("HEALTH_INTERVAL", "0"),
+        ("HEALTH_INTERVAL", "-5"),
+        ("TUNNEL_TIMEOUT", "1.5"),
+    ],
+)
+def test_invalid_timing_values_fail_fast(sandbox, var, value):
+    result, calls = run_demo(sandbox, "start", env={var: value})
+    assert result.returncode != 0
+    assert var in result.stderr
+    assert not compose_calls(calls, "up")
 
 
 # --- start ---------------------------------------------------------------------
@@ -286,6 +407,8 @@ def test_reset_reseeds_running_stack_without_restarting(sandbox):
     runs = compose_calls(calls, "run")
     assert len(runs) == 1 and runs[0].endswith("seed")
     assert "--build" not in runs[0]
+    # --no-deps: never (re)start mariadb/backend while re-seeding.
+    assert "--no-deps" in runs[0]
     # Health is probed before seeding (stack must be up) and verified after it.
     run_at = calls.index(runs[0])
     assert any(c.startswith("curl ") for c in calls[:run_at])
@@ -378,6 +501,30 @@ def test_tunnel_command_starts_quick_tunnel_and_prints_url(sandbox):
     assert "https://brave-demo-fox.trycloudflare.com" in result.stdout
 
 
+@pytest.mark.parametrize(
+    "env_extra,service",
+    [({}, "quick-tunnel"), ({"named": True}, "cloudflared")],
+)
+def test_tunnel_command_fails_when_compose_up_fails(sandbox, env_extra, service):
+    _, root = sandbox
+    if env_extra:
+        (root / ".env").write_text(SAFE_ENV + "CLOUDFLARE_TUNNEL_TOKEN=tok\n")
+    result, _ = run_demo(
+        sandbox, "tunnel", env={"STUB_UP_FAIL": service, "STUB_TUNNEL_LOG": QUICK_LOG}
+    )
+    assert result.returncode != 0
+    assert "running" not in result.stdout.lower()
+
+
+def test_start_reports_failed_tunnel_without_failing_local_demo(sandbox):
+    _, root = sandbox
+    (root / ".env").write_text(SAFE_ENV + "CLOUDFLARE_TUNNEL_TOKEN=tok\n")
+    result, _ = run_demo(sandbox, "start", env={"STUB_UP_FAIL": "cloudflared"})
+    assert result.returncode == 0, result.stderr
+    tunnel_line = result.stdout.split("HTTPS tunnel")[1].split("\n")[0]
+    assert "failed" in tunnel_line.lower()
+
+
 def test_tunnel_command_fails_when_url_never_appears(sandbox):
     result, _ = run_demo(sandbox, "tunnel", env={"TUNNEL_TIMEOUT": "2"})
     assert result.returncode != 0
@@ -443,6 +590,8 @@ def test_demo_compose_override_contract():
         "http://proxy:8080",
     ]
     assert tunnel["depends_on"] == ["proxy"]
+    # Never come back on its own (e.g. after a reboot) with one-click logins.
+    assert tunnel["restart"] == "no"
     assert tunnel["networks"] == ["backend-net"]
 
     # The production base file never enables demo mode.

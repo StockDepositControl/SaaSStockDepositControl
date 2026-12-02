@@ -52,27 +52,54 @@ EOF
 
 # --- .env helpers (never source .env, never print values) ---------------------
 
-# Last assignment wins, surrounding quotes stripped.
+# Shared awk prelude: does this .env line assign ENV_KEY? Accepts the forms the
+# Compose dotenv parser accepts: CRLF, leading blanks, `export `, blanks around
+# the separator and YAML-style `KEY: value`. Sets `rest` to the raw value.
+ENV_LINE_AWK='
+    function assigns(raw,    line) {
+        line = raw
+        sub(/\r$/, "", line)
+        sub(/^[ \t]+/, "", line)
+        sub(/^export[ \t]+/, "", line)
+        if (substr(line, 1, length(key)) != key) return 0
+        rest = substr(line, length(key) + 1)
+        if (rest !~ /^[ \t]*[=:]/) return 0
+        sub(/^[ \t]*[=:][ \t]*/, "", rest)
+        return 1
+    }
+'
+
+# Last assignment wins; quotes and unquoted ` # comments` are stripped.
 env_get() {
-    local key="$1" value
     [ -f "${ENV_FILE}" ] || return 0
-    value="$(grep -E "^${key}=" "${ENV_FILE}" | tail -n 1 | cut -d= -f2-)" || true
-    value="${value%$'\r'}"
-    value="${value#\"}"
-    value="${value%\"}"
-    value="${value#\'}"
-    value="${value%\'}"
-    printf '%s' "${value}"
+    ENV_KEY="$1" awk "${ENV_LINE_AWK}"'
+        BEGIN { key = ENVIRON["ENV_KEY"]; found = 0 }
+        assigns($0) {
+            q = substr(rest, 1, 1)
+            if (q == "\"" || q == "\047") {
+                rest = substr(rest, 2)
+                stop = index(rest, q)
+                if (stop > 0) rest = substr(rest, 1, stop - 1)
+            } else {
+                sub(/[ \t]+#.*$/, "", rest)
+                sub(/[ \t]+$/, "", rest)
+            }
+            value = rest
+            found = 1
+        }
+        END { if (found) printf "%s", value }
+    ' "${ENV_FILE}"
 }
 
-# Replace (or append) KEY=value; the value travels via the environment so any
-# character is safe (no sed escaping).
+# Replace every assignment of KEY (any accepted form) with a single KEY=value,
+# or append it. The value travels via the environment, so any character is
+# safe (no sed escaping).
 env_set() {
     local key="$1" tmp
     tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
-    ENV_KEY="${key}" ENV_VALUE="$2" awk '
+    ENV_KEY="${key}" ENV_VALUE="$2" awk "${ENV_LINE_AWK}"'
         BEGIN { key = ENVIRON["ENV_KEY"]; val = ENVIRON["ENV_VALUE"]; done = 0 }
-        index($0, key "=") == 1 { print key "=" val; done = 1; next }
+        assigns($0) { if (!done) print key "=" val; done = 1; next }
         { print }
         END { if (!done) print key "=" val }
     ' "${ENV_FILE}" > "${tmp}"
@@ -132,7 +159,8 @@ effective_value() {
     fi
 }
 
-guard_bundled_database() {
+# Values never reach stdout/stderr: messages name the variable only.
+guard_env_file() {
     local host var
     host="$(effective_value DB_HOST)"
     if [ -n "${host}" ] && [ "${host}" != "mariadb" ]; then
@@ -143,6 +171,42 @@ guard_bundled_database() {
             die "Refusing to run: ${var} is set (external database). The demo seed wipes all data; unset it to use the bundled MariaDB."
         fi
     done
+}
+
+# Source of truth: the configuration Compose would actually run, which also
+# reflects other env files and interpolation the .env reader cannot see.
+guard_compose_resolved() {
+    local rendered var hosts host
+    rendered="$(compose --profile with-db --profile demo config --format json 2>/dev/null)" ||
+        die "Refusing to run: could not render the Compose configuration to rule out an external database."
+    for var in "${EXTERNAL_DB_URL_VARS[@]}"; do
+        if grep -Eq "\"${var}\"[[:space:]]*:[[:space:]]*\"[^\"]" <<< "${rendered}"; then
+            die "Refusing to run: ${var} resolves to a value in the Compose configuration (external database)."
+        fi
+    done
+    hosts="$(grep -Eo '"DB_HOST"[[:space:]]*:[[:space:]]*"[^"]*"' <<< "${rendered}" |
+        sed -E 's/^.*:[[:space:]]*"//; s/"$//' || true)"
+    [ -n "${hosts}" ] ||
+        die "Refusing to run: DB_HOST not found in the Compose configuration; cannot rule out an external database."
+    while IFS= read -r host; do
+        if [ -n "${host}" ] && [ "${host}" != "mariadb" ]; then
+            die "Refusing to run: DB_HOST resolves to an external database in the Compose configuration."
+        fi
+    done <<< "${hosts}"
+}
+
+guard_bundled_database() {
+    guard_env_file
+    guard_compose_resolved
+}
+
+# Non-numeric or zero values would make the wait loops spin forever.
+validate_timing() {
+    local name
+    for name in HEALTH_TIMEOUT TUNNEL_TIMEOUT; do
+        [[ "${!name}" =~ ^[0-9]+$ ]] || die "${name} must be a non-negative integer (seconds)."
+    done
+    [[ "${HEALTH_INTERVAL}" =~ ^[1-9][0-9]*$ ]] || die "HEALTH_INTERVAL must be a positive integer (seconds)."
 }
 
 # --- Compose & health ---------------------------------------------------------
@@ -218,7 +282,11 @@ wait_for_quick_tunnel_url() {
 start_tunnel() {
     if [ -n "$(effective_value CLOUDFLARE_TUNNEL_TOKEN)" ]; then
         log_info "Starting named Cloudflare Tunnel..."
-        compose --profile with-db --profile tunnel up -d cloudflared
+        if ! compose --profile with-db --profile tunnel up -d cloudflared; then
+            TUNNEL_STATUS="failed to start (check: docker compose logs cloudflared)"
+            log_warn "Named tunnel failed to start."
+            return 1
+        fi
         local public_url
         public_url="$(effective_value DEMO_PUBLIC_URL)"
         TUNNEL_STATUS="${public_url:-named tunnel running; open the public hostname configured in Cloudflare Zero Trust}"
@@ -226,7 +294,11 @@ start_tunnel() {
     fi
 
     log_info "Starting Cloudflare Quick Tunnel (timeout ${TUNNEL_TIMEOUT}s)..."
-    compose --profile with-db --profile quick-tunnel up -d quick-tunnel
+    if ! compose --profile with-db --profile quick-tunnel up -d quick-tunnel; then
+        TUNNEL_STATUS="failed to start (check: docker compose logs quick-tunnel)"
+        log_warn "Quick tunnel failed to start."
+        return 1
+    fi
     local url
     if url="$(wait_for_quick_tunnel_url)"; then
         TUNNEL_STATUS="${url}"
@@ -281,8 +353,9 @@ cmd_start() {
     done
 
     require_compose
-    bootstrap_env
+    # Before bootstrap: never touch a .env that points at real data.
     guard_bundled_database
+    bootstrap_env
 
     log_info "Starting mariadb, backend, web and proxy..."
     compose --profile with-db up -d ${build[@]+"${build[@]}"} mariadb backend web proxy
@@ -302,7 +375,8 @@ cmd_reset() {
     [ -f "${ENV_FILE}" ] || die ".env not found; run 'demo.sh start' first."
     guard_bundled_database
     probe_health || die "Stack is not running or not healthy; run 'demo.sh start' first."
-    run_seed
+    # --no-deps: the stack is already healthy; never restart mariadb/backend.
+    run_seed --no-deps
     wait_for_health
     log_info "Demo data reset."
 }
@@ -312,7 +386,7 @@ cmd_tunnel() {
     [ -f "${ENV_FILE}" ] || die ".env not found; run 'demo.sh start' first."
     # A public tunnel with one-click demo logins must never front real data.
     guard_bundled_database
-    start_tunnel || die "Could not determine the tunnel URL."
+    start_tunnel || die "Tunnel is not available: ${TUNNEL_STATUS}"
     log_info "HTTPS tunnel: ${TUNNEL_STATUS}"
 }
 
@@ -347,6 +421,7 @@ cmd_stop() {
 main() {
     local command="${1:-}"
     [ $# -gt 0 ] && shift
+    validate_timing
     case "${command}" in
         start) cmd_start "$@" ;;
         reset) cmd_reset ;;
