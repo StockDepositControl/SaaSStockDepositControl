@@ -5,7 +5,18 @@ import { useRouter } from "next/navigation";
 import { useDataClient } from "@/lib/hooks/useDataClient";
 import { ClipboardCheck, Eye, EyeOff, AlertCircle } from "lucide-react";
 
-export function LoginForm() {
+export interface DemoAccount {
+  label: string;
+  email: string;
+  password: string;
+}
+
+interface LoginFormProps {
+  /** Injected by the /login Server Component only when DEMO_MODE=true. */
+  demoAccounts?: DemoAccount[];
+}
+
+export function LoginForm({ demoAccounts }: LoginFormProps) {
   const router = useRouter();
   const { login } = useDataClient();
   const [email, setEmail] = useState("");
@@ -126,6 +137,27 @@ export function LoginForm() {
                 )}
               </button>
             </form>
+
+            {demoAccounts && demoAccounts.length > 0 && (
+              <div className="mt-6 pt-5 border-t border-slate-100">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-500 text-center mb-3">
+                  Acceso rápido (demo)
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {demoAccounts.map((account) => (
+                    <button
+                      key={account.email}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => void authenticate(account.email, account.password)}
+                      className="py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:border-[#1a56db] hover:text-[#1a56db] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                    >
+                      {account.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Footer Area */}
