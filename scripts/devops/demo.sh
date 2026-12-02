@@ -107,6 +107,19 @@ env_set() {
     mv "${tmp}" "${ENV_FILE}"
 }
 
+# Copy a (possibly user-chosen) secret into KEY so Compose reads it back
+# unchanged: values with blanks, $, quotes, backslashes, backticks or a leading
+# # are single-quoted (literal in Compose). A value with a single quote cannot
+# be expressed that way, so refuse instead of writing a mismatching password.
+env_set_literal() {
+    local key="$1" value="$2"
+    case "${value}" in
+        *"'"*) die "Cannot copy the password into ${key}: it contains a single quote. Set DB_PASSWORD and MARIADB_APP_PASSWORD to the same value manually." ;;
+        *[[:space:]]* | *'$'* | *'"'* | *'\'* | *'`'* | '#'*) env_set "${key}" "'${value}'" ;;
+        *) env_set "${key}" "${value}" ;;
+    esac
+}
+
 random_hex() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 random_urlsafe() { head -c 48 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'; }
 
@@ -132,10 +145,10 @@ bootstrap_env() {
         env_set MARIADB_APP_PASSWORD "${db_pw}"
         log_info "Generated DB_PASSWORD / MARIADB_APP_PASSWORD."
     elif [ -z "${db_pw}" ]; then
-        env_set DB_PASSWORD "${app_pw}"
+        env_set_literal DB_PASSWORD "${app_pw}"
         log_info "Synchronized DB_PASSWORD with MARIADB_APP_PASSWORD."
     elif [ -z "${app_pw}" ]; then
-        env_set MARIADB_APP_PASSWORD "${db_pw}"
+        env_set_literal MARIADB_APP_PASSWORD "${db_pw}"
         log_info "Synchronized MARIADB_APP_PASSWORD with DB_PASSWORD."
     elif [ "${db_pw}" != "${app_pw}" ]; then
         log_warn "DB_PASSWORD and MARIADB_APP_PASSWORD differ; the backend may fail to connect."
@@ -356,6 +369,8 @@ cmd_start() {
     # Before bootstrap: never touch a .env that points at real data.
     guard_bundled_database
     bootstrap_env
+    # Again: a freshly created .env comes from .env.example, which is unchecked.
+    guard_bundled_database
 
     log_info "Starting mariadb, backend, web and proxy..."
     compose --profile with-db up -d ${build[@]+"${build[@]}"} mariadb backend web proxy
