@@ -247,5 +247,6 @@ def test_barcode_sheet_cards_show_product_details_and_demo_actions():
     for hero in HERO_ARTICLES:
         assert hero["id"] in html
         assert hero["name"] in html
-    for snippet in ("21%", "0%", "Baja 17", "Exacto 30", "Alta 18", "Sin Stock"):
+    actions = ("Baja 17", "Exacto 30", "Alta 18", "Sin Stock")
+    for snippet in ("IVA 21%", "IVA 0%", *actions):
         assert snippet in html

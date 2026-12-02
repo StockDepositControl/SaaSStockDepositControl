@@ -34,7 +34,8 @@ services:
   quick-tunnel:
     profiles: ["quick-tunnel"]
     image: cloudflare/cloudflared:latest
-    restart: unless-stopped
+    # Never come back on its own (e.g. after a reboot) exposing one-click logins.
+    restart: "no"
     # The image entrypoint is `cloudflared`; the public trycloudflare.com URL is
     # printed in the container logs.
     command: ["tunnel", "--no-autoupdate", "--url", "http://proxy:8080"]
