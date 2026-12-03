@@ -1,4 +1,5 @@
 import contextvars
+from dataclasses import dataclass
 from typing import Optional
 
 # Async ContextVars for request-scoped tenant isolation and user context
@@ -41,3 +42,33 @@ def get_user_id() -> Optional[int]:
 def set_user_id(user_id: Optional[int]) -> None:
     """Binds user_id to the current async request ContextVar."""
     user_id_context.set(user_id)
+
+
+@dataclass(frozen=True)
+class RequestContextTokens:
+    """Tokens needed to restore the request-scoped ContextVars to prior values."""
+
+    tenant_id: contextvars.Token[Optional[int]]
+    sucursal_id: contextvars.Token[Optional[int]]
+    user_id: contextvars.Token[Optional[int]]
+
+
+def bind_request_context(
+    *,
+    tenant_id: Optional[int],
+    sucursal_id: Optional[int],
+    user_id: Optional[int],
+) -> RequestContextTokens:
+    """Binds all request-scoped identity values together and returns reset tokens."""
+    return RequestContextTokens(
+        tenant_id=tenant_id_context.set(tenant_id),
+        sucursal_id=sucursal_id_context.set(sucursal_id),
+        user_id=user_id_context.set(user_id),
+    )
+
+
+def reset_request_context(tokens: RequestContextTokens) -> None:
+    """Restores the request-scoped identity values bound by bind_request_context."""
+    user_id_context.reset(tokens.user_id)
+    sucursal_id_context.reset(tokens.sucursal_id)
+    tenant_id_context.reset(tokens.tenant_id)
