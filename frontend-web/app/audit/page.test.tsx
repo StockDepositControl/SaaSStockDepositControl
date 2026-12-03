@@ -109,4 +109,22 @@ describe("AuditPage", () => {
     fireEvent.click(minusBtn);
     expect(countInput.value).toBe("1");
   });
+
+  it("keeps autocomplete dropdown closed after submitting search with Buscar", async () => {
+    render(<AuditPage />);
+    const input = screen.getByPlaceholderText(/Buscar por código de barras/i);
+    fireEvent.change(input, { target: { value: "DEMO-001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Ibuprofeno 400mg")).toBeDefined();
+    });
+
+    // Wait past the 180ms autocomplete debounce timer
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    // Dropdown item shows "Stock: 15"; it must NOT be rendered after selection
+    expect(screen.queryByText("Stock: 15")).toBeNull();
+    expect(mockSearchArticulos).not.toHaveBeenCalled();
+  });
 });

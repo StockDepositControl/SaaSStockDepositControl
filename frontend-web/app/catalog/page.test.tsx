@@ -300,4 +300,19 @@ describe("CatalogPage integration", () => {
     expect(table.queryByText("Silvia Supervisora")).toBeNull();
     expect(table.getByText("—")).toBeDefined();
   });
+
+  it("keeps search input readable and strips native select arrows on filter controls", () => {
+    mockUseArticles.mockReturnValue(makeArticlesState({ articles: [makeArticle(1)] }));
+    render(<CatalogPage />);
+
+    const searchInput = screen.getByPlaceholderText(/Buscar código de barras/i);
+    expect(searchInput.parentElement?.className).toContain("sm:min-w-[220px]");
+
+    const selects = screen.getAllByRole("combobox");
+    expect(selects.length).toBe(2);
+    for (const select of selects) {
+      expect(select.className).toContain("appearance-none");
+      expect(select.className).toContain("[-webkit-appearance:none]");
+    }
+  });
 });

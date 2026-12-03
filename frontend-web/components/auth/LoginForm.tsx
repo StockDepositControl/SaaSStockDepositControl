@@ -143,14 +143,14 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500 text-center mb-3">
                   Acceso rápido (demo)
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {demoAccounts.map((account) => (
                     <button
                       key={account.email}
                       type="button"
                       disabled={isLoading}
                       onClick={() => void authenticate(account.email, account.password)}
-                      className="py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:border-[#1a56db] hover:text-[#1a56db] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                      className="px-3 py-2 rounded-lg border border-slate-200 text-sm sm:text-xs font-medium text-slate-700 hover:border-[#1a56db] hover:text-[#1a56db] transition-all disabled:opacity-70 disabled:cursor-not-allowed text-center"
                     >
                       {account.label}
                     </button>

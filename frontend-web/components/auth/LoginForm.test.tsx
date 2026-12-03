@@ -90,6 +90,13 @@ describe("LoginForm with demo accounts", () => {
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockLogin).toHaveBeenCalledWith("auditor@example.test", "pw-a");
   });
+
+  it("stacks demo quick-access buttons on narrow mobile viewports", () => {
+    render(<LoginForm demoAccounts={ACCOUNTS} />);
+    const adminButton = screen.getByRole("button", { name: "Administrador" });
+    expect(adminButton.parentElement?.className).toContain("grid-cols-1");
+    expect(adminButton.parentElement?.className).toContain("sm:grid-cols-3");
+  });
 });
 
 describe("/login Server Component", () => {

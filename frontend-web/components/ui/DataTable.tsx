@@ -102,10 +102,10 @@ export function DataTable({ articles, currentRole, isLoading = false, server }: 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
       {/* Top Bar: Filters */}
-      <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:flex-1">
+      <div className="p-4 border-b border-slate-200 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full xl:flex-1">
           {/* Search Input */}
-          <div className="relative w-full sm:flex-1">
+          <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -129,7 +129,7 @@ export function DataTable({ articles, currentRole, isLoading = false, server }: 
                   ? server.onFamilyChange(e.target.value || undefined)
                   : (setFamilyFilter(e.target.value), setCurrentPage(1))
               }
-              className="w-full appearance-none pl-3 pr-8 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:border-[#1a56db] focus:ring-1 focus:ring-[#1a56db] transition cursor-pointer"
+              className="w-full appearance-none [-webkit-appearance:none] [-moz-appearance:none] bg-none pl-3 pr-9 py-2 text-sm whitespace-nowrap bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:border-[#1a56db] focus:ring-1 focus:ring-[#1a56db] transition cursor-pointer"
             >
               <option value={server ? "" : "all"}>Todas las Familias</option>
               {server
@@ -144,7 +144,7 @@ export function DataTable({ articles, currentRole, isLoading = false, server }: 
           </div>
 
           {/* Status Filter */}
-          <div className="relative w-full sm:w-40">
+          <div className="relative w-full sm:w-44">
             <select
               value={server ? statusToFilter(server.status) : statusFilter}
               onChange={(e) =>
@@ -152,7 +152,7 @@ export function DataTable({ articles, currentRole, isLoading = false, server }: 
                   ? server.onStatusChange(filterToStatus(e.target.value))
                   : (setStatusFilter(e.target.value), setCurrentPage(1))
               }
-              className="w-full appearance-none pl-3 pr-8 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:border-[#1a56db] focus:ring-1 focus:ring-[#1a56db] transition cursor-pointer"
+              className="w-full appearance-none [-webkit-appearance:none] [-moz-appearance:none] bg-none pl-3 pr-9 py-2 text-sm whitespace-nowrap bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:border-[#1a56db] focus:ring-1 focus:ring-[#1a56db] transition cursor-pointer"
             >
               <option value="all">Todos los estados</option>
               <option value="pending">Pendiente</option>

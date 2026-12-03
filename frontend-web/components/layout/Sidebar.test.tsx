@@ -31,4 +31,12 @@ describe("Sidebar audit entry", () => {
     render(<Sidebar />);
     expect(screen.getAllByText("Auditoría de Stock").length).toBeGreaterThan(0);
   });
+
+  it("renders as a drawer below lg breakpoint so tablet viewports keep full width", () => {
+    mockRole = UserRole.ADMINISTRADOR;
+    const { container } = render(<Sidebar />);
+    const aside = container.querySelector("aside");
+    expect(aside?.className).toContain("lg:static");
+    expect(aside?.className).not.toContain("md:static");
+  });
 });
