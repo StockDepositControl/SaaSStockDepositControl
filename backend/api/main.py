@@ -14,6 +14,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../.
 
 from backend.api.dependencies import get_connection_provider
 from backend.api.exception_handlers import register_exception_handlers
+from backend.api.middlewares.observability import (
+    RequestObservabilityMiddleware,
+    configure_access_logger,
+)
 from backend.api.middlewares.tenant_auth import TenantAuthMiddleware
 from backend.api.v1.articles import router as articles_router
 from backend.api.v1.auth import router as auth_router
@@ -120,8 +124,12 @@ def create_app(
         lifespan=lifespan,
     )
 
-    # Middleware added last is outermost: CORSMiddleware -> TenantAuthMiddleware.
+    configure_access_logger()
+
+    # Middleware added last is outermost (locked order):
+    # CORSMiddleware -> RequestObservabilityMiddleware -> TenantAuthMiddleware.
     application.add_middleware(TenantAuthMiddleware)
+    application.add_middleware(RequestObservabilityMiddleware)
     application.add_middleware(
         CORSMiddleware, **build_cors_config(environment, cors_origins)
     )

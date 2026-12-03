@@ -12,6 +12,9 @@ sucursal_id_context: contextvars.ContextVar[Optional[int]] = contextvars.Context
 user_id_context: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar(
     "user_id", default=None
 )
+request_id_context: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "request_id", default=None
+)
 
 
 def get_tenant_id() -> Optional[int]:
@@ -42,6 +45,21 @@ def get_user_id() -> Optional[int]:
 def set_user_id(user_id: Optional[int]) -> None:
     """Binds user_id to the current async request ContextVar."""
     user_id_context.set(user_id)
+
+
+def get_request_id() -> Optional[str]:
+    """Returns the current request's correlation id bound to the async ContextVar."""
+    return request_id_context.get()
+
+
+def set_request_id(request_id: Optional[str]) -> contextvars.Token[Optional[str]]:
+    """Binds the request correlation id and returns the token to reset it."""
+    return request_id_context.set(request_id)
+
+
+def reset_request_id(token: contextvars.Token[Optional[str]]) -> None:
+    """Restores the correlation id that was bound before set_request_id."""
+    request_id_context.reset(token)
 
 
 @dataclass(frozen=True)
