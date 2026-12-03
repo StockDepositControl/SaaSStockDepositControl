@@ -661,3 +661,112 @@ def test_demo_compose_override_contract():
 
     # The production base file never enables demo mode.
     assert "DEMO_MODE" not in base
+
+
+# --- Demo Compose project isolation (pre-pilot-hardening S4) ------------------
+
+DEMO_PROJECT_FLAG = "-p saas-stock-demo"
+TUNNEL_URL = "https://demo-abc.trycloudflare.com"
+
+
+def stack_calls(calls):
+    return [
+        c
+        for c in calls
+        if c.startswith("docker compose") and not c.startswith("docker compose version")
+    ]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("start",), ("start", "--no-tunnel"), ("reset",), ("tunnel",), ("status",)]
+    + [("stop",)],
+)
+def test_every_compose_call_targets_the_demo_project(sandbox, args):
+    result, calls = run_demo(sandbox, *args, env={"STUB_TUNNEL_LOG": TUNNEL_URL})
+
+    assert result.returncode == 0, result.stderr
+    assert stack_calls(calls)
+    for call in stack_calls(calls):
+        assert call.startswith(f"docker compose {DEMO_PROJECT_FLAG} "), call
+
+
+def test_fresh_env_with_default_production_project_name_coexists(sandbox):
+    _, root = sandbox
+    (root / ".env").unlink()
+
+    result, calls = run_demo(sandbox, "start", "--no-tunnel")
+
+    assert result.returncode == 0, result.stderr
+    assert env_values(root)["COMPOSE_PROJECT_NAME"] == "saas-stock"
+    assert compose_calls(calls, "up")
+    assert all(DEMO_PROJECT_FLAG in c for c in stack_calls(calls))
+
+
+def test_custom_demo_project_name_is_used(sandbox):
+    result, calls = run_demo(
+        sandbox, "status", env={"DEMO_COMPOSE_PROJECT_NAME": "pharmacy_demo-2"}
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert all(" -p pharmacy_demo-2 " in c for c in stack_calls(calls))
+
+
+@pytest.mark.parametrize("command", ["start", "stop", "status"])
+@pytest.mark.parametrize(
+    ("shell_env", "env_line"),
+    [
+        ({"DEMO_COMPOSE_PROJECT_NAME": "saas-stock"}, ""),
+        ({"DEMO_COMPOSE_PROJECT_NAME": "pharmacy"}, "COMPOSE_PROJECT_NAME=pharmacy"),
+        (
+            {
+                "DEMO_COMPOSE_PROJECT_NAME": "pharmacy",
+                "COMPOSE_PROJECT_NAME": "pharmacy",
+            },
+            "",
+        ),
+        ({}, "COMPOSE_PROJECT_NAME=saas-stock-demo"),
+    ],
+)
+def test_production_project_name_is_refused(sandbox, command, shell_env, env_line):
+    _, root = sandbox
+    (root / ".env").write_text(SAFE_ENV + env_line + "\n")
+
+    result, calls = run_demo(sandbox, command, env=shell_env)
+
+    assert result.returncode == 1
+    assert "production compose project" in result.stderr.lower()
+    assert not stack_calls(calls)
+
+
+@pytest.mark.parametrize("command", ["start", "stop", "status"])
+@pytest.mark.parametrize(
+    "name", ["Saas-Demo", "-demo", "_demo", "demo name", "demo;rm", "../demo", "dé"]
+)
+def test_invalid_demo_project_name_fails_closed(sandbox, command, name):
+    result, calls = run_demo(
+        sandbox, command, env={"DEMO_COMPOSE_PROJECT_NAME": name, "LC_ALL": "C.UTF-8"}
+    )
+
+    assert result.returncode == 1
+    assert "DEMO_COMPOSE_PROJECT_NAME" in result.stderr
+    assert not stack_calls(calls)
+
+
+def test_health_timeout_hint_targets_demo_project(sandbox):
+    result, _ = run_demo(
+        sandbox,
+        "start",
+        "--no-tunnel",
+        env={"STUB_UNHEALTHY": "1", "HEALTH_TIMEOUT": "0"},
+    )
+
+    assert result.returncode == 1
+    assert f"docker compose {DEMO_PROJECT_FLAG} logs backend" in result.stderr
+
+
+def test_tunnel_failure_hint_targets_demo_project(sandbox):
+    result, _ = run_demo(sandbox, "tunnel", env={"STUB_UP_FAIL": "quick-tunnel"})
+
+    assert result.returncode == 1
+    assert f"docker compose {DEMO_PROJECT_FLAG} logs quick-tunnel" in result.stderr

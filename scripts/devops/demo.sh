@@ -10,6 +10,13 @@
 #
 # Demo only: seeding wipes all rows, so the script refuses to run against any
 # database other than the bundled `mariadb` container.
+#
+# Isolation: every Compose call uses its own project (-p, default
+# `saas-stock-demo`, override with DEMO_COMPOSE_PROJECT_NAME), so containers,
+# networks and the `mariadb_data` volume never collide with an on-premise
+# `saas-stock` installation. The script refuses to target the production project.
+# Running both stacks at the same time still needs distinct HTTP_PORT and
+# MARIADB_PORT values in .env.
 # ==============================================================================
 
 set -euo pipefail
@@ -24,6 +31,9 @@ HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 HEALTH_INTERVAL="${HEALTH_INTERVAL:-5}"
 TUNNEL_TIMEOUT="${TUNNEL_TIMEOUT:-30}"
 TUNNEL_STATUS=""
+
+PRODUCTION_PROJECT="saas-stock"
+demo_project="${DEMO_COMPOSE_PROJECT_NAME:-saas-stock-demo}"
 
 EXTERNAL_DB_URL_VARS=(DATABASE_URL ARTICLES_DATABASE_URL USERS_DATABASE_URL ANALYTICS_DATABASE_URL)
 ALL_PROFILES=(--profile with-db --profile demo --profile tunnel --profile quick-tunnel)
@@ -208,7 +218,20 @@ guard_compose_resolved() {
     done <<< "${hosts}"
 }
 
+# Runs before any command and before every Compose call: the demo must never
+# operate on the production Compose project (containers, network, volumes).
+guard_demo_project_name() {
+    local LC_ALL=C production_project
+    [[ "${demo_project}" =~ ^[a-z0-9][a-z0-9_-]*$ ]] ||
+        die "DEMO_COMPOSE_PROJECT_NAME must match ^[a-z0-9][a-z0-9_-]*\$ (lowercase letters, digits, '_' and '-')."
+    production_project="$(effective_value COMPOSE_PROJECT_NAME)"
+    if [ "${demo_project}" = "${PRODUCTION_PROJECT}" ] || [ "${demo_project}" = "${production_project}" ]; then
+        die "Refusing to run: demo project '${demo_project}' is the production Compose project. Set DEMO_COMPOSE_PROJECT_NAME to a dedicated name (default: saas-stock-demo)."
+    fi
+}
+
 guard_bundled_database() {
+    guard_demo_project_name
     guard_env_file
     guard_compose_resolved
 }
@@ -231,7 +254,8 @@ require_compose() {
 }
 
 compose() {
-    docker compose --project-directory "${PROJECT_ROOT}" \
+    guard_demo_project_name
+    docker compose -p "${demo_project}" --project-directory "${PROJECT_ROOT}" \
         -f "${PROJECT_ROOT}/docker-compose.yml" \
         -f "${PROJECT_ROOT}/docker-compose.demo.yml" "$@"
 }
@@ -255,7 +279,7 @@ wait_for_health() {
     log_info "Waiting for $(health_url) (timeout ${HEALTH_TIMEOUT}s)..."
     until probe_health; do
         if [ "${elapsed}" -ge "${HEALTH_TIMEOUT}" ]; then
-            die "Stack did not become healthy within ${HEALTH_TIMEOUT}s. Check: docker compose logs backend"
+            die "Stack did not become healthy within ${HEALTH_TIMEOUT}s. Check: docker compose -p ${demo_project} logs backend"
         fi
         sleep "${HEALTH_INTERVAL}"
         elapsed=$((elapsed + HEALTH_INTERVAL))
@@ -296,7 +320,7 @@ start_tunnel() {
     if [ -n "$(effective_value CLOUDFLARE_TUNNEL_TOKEN)" ]; then
         log_info "Starting named Cloudflare Tunnel..."
         if ! compose --profile with-db --profile tunnel up -d cloudflared; then
-            TUNNEL_STATUS="failed to start (check: docker compose logs cloudflared)"
+            TUNNEL_STATUS="failed to start (check: docker compose -p ${demo_project} logs cloudflared)"
             log_warn "Named tunnel failed to start."
             return 1
         fi
@@ -308,7 +332,7 @@ start_tunnel() {
 
     log_info "Starting Cloudflare Quick Tunnel (timeout ${TUNNEL_TIMEOUT}s)..."
     if ! compose --profile with-db --profile quick-tunnel up -d quick-tunnel; then
-        TUNNEL_STATUS="failed to start (check: docker compose logs quick-tunnel)"
+        TUNNEL_STATUS="failed to start (check: docker compose -p ${demo_project} logs quick-tunnel)"
         log_warn "Quick tunnel failed to start."
         return 1
     fi
@@ -318,7 +342,7 @@ start_tunnel() {
         return 0
     fi
     TUNNEL_STATUS="pending (run: ./scripts/devops/demo.sh tunnel)"
-    log_warn "Quick tunnel URL not found within ${TUNNEL_TIMEOUT}s; check: docker compose logs quick-tunnel"
+    log_warn "Quick tunnel URL not found within ${TUNNEL_TIMEOUT}s; check: docker compose -p ${demo_project} logs quick-tunnel"
     return 1
 }
 
@@ -437,6 +461,7 @@ main() {
     local command="${1:-}"
     [ $# -gt 0 ] && shift
     validate_timing
+    guard_demo_project_name
     case "${command}" in
         start) cmd_start "$@" ;;
         reset) cmd_reset ;;
