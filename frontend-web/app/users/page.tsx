@@ -153,33 +153,33 @@ export default function UsersPage() {
         {isAdmin ? (
           <>
             {/* KPI Strip */}
-            <div className="bg-white border border-slate-200 rounded-xl px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between mb-6 shadow-sm overflow-x-auto no-scrollbar">
-              <div className="flex items-baseline gap-2 shrink-0 pr-6">
+            <div className="bg-white border border-slate-200 rounded-xl px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-wrap items-center gap-x-6 gap-y-3 lg:flex-nowrap lg:justify-between lg:gap-0 mb-6 shadow-sm">
+              <div className="flex items-baseline gap-2 shrink-0 lg:pr-6">
                 <span className="text-2xl font-bold text-slate-900">{totalUsers}</span>
                 <span className="text-sm text-slate-500 font-medium">usuarios totales</span>
               </div>
-              <div className="h-8 w-px bg-slate-200 shrink-0"></div>
-              <div className="flex items-baseline gap-2 shrink-0 px-6">
+              <div className="hidden lg:block h-8 w-px bg-slate-200 shrink-0"></div>
+              <div className="flex items-baseline gap-2 shrink-0 lg:px-6">
                 <span className="text-2xl font-bold text-emerald-600">{activeUsers}</span>
                 <span className="text-sm text-slate-500 font-medium">activos</span>
               </div>
-              <div className="h-8 w-px bg-slate-200 shrink-0"></div>
-              <div className="flex items-baseline gap-2 shrink-0 px-6">
+              <div className="hidden lg:block h-8 w-px bg-slate-200 shrink-0"></div>
+              <div className="flex items-baseline gap-2 shrink-0 lg:px-6">
                 <span className="text-2xl font-bold text-red-600">{inactiveUsers}</span>
                 <span className="text-sm text-slate-500 font-medium">inactivos</span>
               </div>
-              <div className="h-8 w-px bg-slate-200 shrink-0"></div>
-              <div className="flex items-baseline gap-2 shrink-0 px-6">
+              <div className="hidden lg:block h-8 w-px bg-slate-200 shrink-0"></div>
+              <div className="flex items-baseline gap-2 shrink-0 lg:px-6">
                 <span className="text-2xl font-bold text-[#1a56db]">{auditors}</span>
                 <span className="text-sm text-slate-500 font-medium">auditores</span>
               </div>
-              <div className="h-8 w-px bg-slate-200 shrink-0"></div>
-              <div className="flex items-baseline gap-2 shrink-0 px-6">
+              <div className="hidden lg:block h-8 w-px bg-slate-200 shrink-0"></div>
+              <div className="flex items-baseline gap-2 shrink-0 lg:px-6">
                 <span className="text-2xl font-bold text-amber-600">{supervisors}</span>
                 <span className="text-sm text-slate-500 font-medium">supervisores</span>
               </div>
-              <div className="h-8 w-px bg-slate-200 shrink-0"></div>
-              <div className="flex items-baseline gap-2 shrink-0 pl-6">
+              <div className="hidden lg:block h-8 w-px bg-slate-200 shrink-0"></div>
+              <div className="flex items-baseline gap-2 shrink-0 lg:pl-6">
                 <span className="text-2xl font-bold text-slate-900">{administrators}</span>
                 <span className="text-sm text-slate-500 font-medium">administradores</span>
               </div>

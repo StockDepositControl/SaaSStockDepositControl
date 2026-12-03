@@ -101,6 +101,8 @@ describe("UsersPage (Administrator User Management)", () => {
     expect(screen.getByText("usuarios totales")).toBeDefined();
     expect(screen.getByText("activos")).toBeDefined();
     expect(screen.getByText("inactivos")).toBeDefined();
+    const kpiStrip = screen.getByText("usuarios totales").closest("div")?.parentElement;
+    expect(kpiStrip?.className).toContain("flex-wrap");
   });
 
   it("disables deactivation and role demotion for the active administrator (isMe)", async () => {

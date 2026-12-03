@@ -42,6 +42,7 @@ export default function AuditPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const suppressAutocompleteRef = useRef(false);
 
   // Form State
   const [physicalCount, setPhysicalCount] = useState<number | "">("");
@@ -62,24 +63,31 @@ export default function AuditPage() {
   // Debounced search for autocomplete suggestions (no sync setState inside effect)
   useEffect(() => {
     const trimmed = barcodeQuery.trim();
-    if (!trimmed) {
+    if (!trimmed || suppressAutocompleteRef.current) {
       return;
     }
 
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         setIsSearching(true);
         const results = await client.searchArticulos(trimmed);
+        if (cancelled || suppressAutocompleteRef.current) return;
         setSuggestions(results);
         setShowDropdown(true);
       } catch (err) {
         console.error("Search error:", err);
       } finally {
-        setIsSearching(false);
+        if (!cancelled) {
+          setIsSearching(false);
+        }
       }
     }, 180);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [barcodeQuery, client]);
 
   // Close dropdown on click outside
@@ -98,6 +106,7 @@ export default function AuditPage() {
 
   const selectArticle = useCallback(
     (article: ArticuloPublicView | ArticuloAdminView) => {
+      suppressAutocompleteRef.current = true;
       setSelectedArticle(article);
       setBarcodeQuery(article.des_articulo);
       setShowDropdown(false);
@@ -147,8 +156,10 @@ export default function AuditPage() {
 
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    suppressAutocompleteRef.current = true;
     setFeedback(null);
     setShowDropdown(false);
+    setSuggestions([]);
     const query = barcodeQuery.trim();
     if (!query) return;
 
@@ -220,6 +231,7 @@ export default function AuditPage() {
   };
 
   const handleClearSearch = () => {
+    suppressAutocompleteRef.current = false;
     setBarcodeQuery("");
     setSuggestions([]);
     setShowDropdown(false);
@@ -276,6 +288,7 @@ export default function AuditPage() {
                 type="text"
                 value={barcodeQuery}
                 onChange={(e) => {
+                  suppressAutocompleteRef.current = false;
                   const val = e.target.value;
                   setBarcodeQuery(val);
                   if (!val.trim()) {

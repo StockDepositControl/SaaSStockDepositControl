@@ -91,16 +91,16 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
       {mobileOpen && (
         <div
           onClick={onMobileClose}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden transition-opacity"
           aria-hidden="true"
         />
       )}
 
       {/* Main Sidebar Aside */}
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 flex flex-col justify-between border-r transition-transform md:transition-all duration-300 shrink-0 bg-[var(--sidebar-background)] border-[var(--sidebar-divider)] shadow-2xl md:shadow-none ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        } ${collapsed ? "md:w-20" : "md:w-64"} w-72 md:w-64 h-[100dvh] md:h-full`}
+        className={`fixed lg:static inset-y-0 left-0 z-50 flex flex-col justify-between border-r transition-transform lg:transition-all duration-300 shrink-0 bg-[var(--sidebar-background)] border-[var(--sidebar-divider)] shadow-2xl lg:shadow-none ${
+          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        } ${collapsed ? "lg:w-20" : "lg:w-64"} w-72 h-[100dvh] lg:h-full`}
       >
         {/* Brand Header */}
         <div
@@ -137,7 +137,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           {/* Desktop Collapse / Expand Button */}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className={`transition hidden md:flex items-center justify-center shrink-0 ${
+            className={`transition hidden lg:flex items-center justify-center shrink-0 ${
               collapsed
                 ? "absolute -right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--sidebar-surface-elevated)] border border-[var(--sidebar-divider)] text-[var(--sidebar-item-inactive-fg)] hover:text-[var(--sidebar-item-active-fg)] hover:bg-[var(--sidebar-item-active-bg)] hover:border-transparent shadow-md z-20 cursor-pointer"
                 : "p-1.5 rounded-lg text-[var(--sidebar-item-inactive-fg)] hover:text-[var(--sidebar-item-active-fg)] hover:bg-[var(--sidebar-surface-elevated)]"
@@ -155,7 +155,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
           {/* Mobile Close Button (48x48px touch target) */}
           <button
             onClick={onMobileClose}
-            className="w-12 h-12 rounded-xl flex items-center justify-center text-[var(--sidebar-item-inactive-fg)] hover:text-[var(--sidebar-item-active-fg)] hover:bg-[var(--sidebar-surface-elevated)] active:scale-95 transition md:hidden"
+            className="w-12 h-12 rounded-xl flex items-center justify-center text-[var(--sidebar-item-inactive-fg)] hover:text-[var(--sidebar-item-active-fg)] hover:bg-[var(--sidebar-surface-elevated)] active:scale-95 transition lg:hidden"
             aria-label="Cerrar Menú"
           >
             <X className="w-6 h-6" />

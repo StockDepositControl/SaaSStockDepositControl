@@ -36,7 +36,7 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
         {onMenuToggle && (
           <button
             onClick={onMenuToggle}
-            className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:scale-95 transition md:hidden shrink-0 cursor-pointer"
+            className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 active:scale-95 transition lg:hidden shrink-0 cursor-pointer"
             title="Abrir Menú"
             aria-label="Abrir Menú"
           >

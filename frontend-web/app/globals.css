@@ -130,3 +130,15 @@ body {
   min-height: 48px;
 }
 
+/* Suppress native select indicator across browsers (including Chromium ::picker-icon) */
+select.appearance-none {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+}
+
+select.appearance-none::picker-icon {
+  display: none;
+}
+
