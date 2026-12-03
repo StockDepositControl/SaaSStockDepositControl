@@ -461,8 +461,42 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 
 Use this **12–15 minute script** to record a polished video walkthrough or present live to stakeholders (Pharmacy Owners, Operations Directors, and Investors).
 
+### One-Command Live Demo (`scripts/devops/demo.sh`)
+
+For a presenter laptop plus a phone scanning over HTTPS, use the demo orchestrator instead of the manual steps above:
+
+```bash
+./scripts/devops/demo.sh start            # bootstrap .env, start stack (builds images if missing), seed, HTTPS tunnel, cheat sheet
+./scripts/devops/demo.sh start --build    # same, rebuilding local backend/web images first
+./scripts/devops/demo.sh start --no-tunnel
+./scripts/devops/demo.sh reset            # re-seed in ~3s between demo runs (no volume reset)
+./scripts/devops/demo.sh tunnel           # (re)start the tunnel and print its HTTPS URL
+./scripts/devops/demo.sh status           # containers, health probe, active quick-tunnel URL
+./scripts/devops/demo.sh stop             # stop everything, volumes preserved
+```
+
+What it does and why:
+
+| Concern | Behaviour |
+| :--- | :--- |
+| `.env` | Created from `.env.example` (`0600`) if missing. Empty `SECRET_KEY`, `DB_PASSWORD`/`MARIADB_APP_PASSWORD` (kept identical) and `MARIADB_ROOT_PASSWORD` are generated. Existing values are never overwritten and secrets are never printed. |
+| Safety guard | `start`, `reset` and `tunnel` abort if `DB_HOST` is anything other than `mariadb` or any `DATABASE_URL` / `*_DATABASE_URL` is set. Both the `.env` (every form Compose accepts: `export`, spaces, `KEY: value`, CRLF) and the configuration Compose actually renders (`docker compose config`, which also covers shell variables and extra env files) are checked, before `.env` is touched. The seed wipes all rows and the tunnel exposes one-click logins, so the demo only ever runs on the bundled MariaDB. |
+| Compose | Uses `docker-compose.yml` + `docker-compose.demo.yml`: local `build:` contexts tagged `*:demo-local`, `DEMO_MODE=true` on `web` (quick-login buttons on `/login`), and `SERVER_NAME=:8080` on `proxy`. Production (`docker-compose.yml` alone) never enables demo mode. |
+| HTTPS tunnel | If `CLOUDFLARE_TUNNEL_TOKEN` is set, the named tunnel (`--profile tunnel`) starts and `DEMO_PUBLIC_URL` (optional `.env` entry) is printed. Otherwise a Cloudflare Quick Tunnel (`--profile quick-tunnel`) starts and its `https://*.trycloudflare.com` URL is read from the logs (`TUNNEL_TIMEOUT`, default `30`s). Open that URL on the phone: the camera scanner needs a secure context. The quick tunnel never restarts on its own (`restart: "no"`), so after a reboot nothing is exposed until you run `demo.sh tunnel` again. |
+
+**Hero SKUs.** The seed always creates four deterministic articles. Print or open [`docs/demo/barcodes.html`](demo/barcodes.html) (works offline) and scan them from the phone:
+
+| SKU | Product | Family / VAT | Theoretical stock | EAN-13 | Suggested action |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `DEMO-001` | Ibuprofeno 600mg x 20 comp | Medicamentos / 0% | 20 | `7790001000019` | **Baja 17** (count 3); shows an expired and a near-expiry (+15d) lot |
+| `DEMO-002` | Amoxicilina 500mg x 16 comp | Medicamentos / 0% | 30 | `7790001000026` | **Exacto 30** |
+| `DEMO-003` | Crema Hidratante Dermaglós 200g | Perfumería / 21% | 15 | `7790001000033` | **Alta 18** (count 33) |
+| `DEMO-004` | Protector Solar FPS 50 150ml | Cosmética / 21% | 0 | `7790001000040` | **Sin Stock** |
+
+All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them after each rehearsal.
+
 ### Pre-Demo Preparation Checklist (5 Minutes Before Recording)
-- [ ] Full stack is running (`docker compose --profile with-db --profile demo up -d`) and `./scripts/devops/verify-local-package.sh` shows `All checks passed`.
+- [ ] Full stack is running (`./scripts/devops/demo.sh start`, or `docker compose --profile with-db --profile demo up -d`) and `./scripts/devops/verify-local-package.sh` shows `All checks passed`.
 - [ ] Browser zoom is set to `110%`–`125%` on `http://localhost:8080/login` for crisp screen-recording readability.
 - [ ] Open a second browser window (or DevTools Network panel) if you want to show live API payload masking to technical stakeholders.
 - [ ] Have the three demo logins ready on a sticky note (`auditor@globalmedica.com`, `supervisor@globalmedica.com`, `admin@globalmedica.com` — password `123456`).

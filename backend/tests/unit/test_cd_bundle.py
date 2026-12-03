@@ -21,10 +21,16 @@ def deploy_files() -> list[str]:
 def test_bundle_ships_every_root_compose_file():
     shipped = set(deploy_files())
     compose_files = {p.name for p in ROOT.glob("docker-compose*.yml")}
-    # The dev override is for local hot reload, never deployed.
+    # Local-only overrides, never deployed: dev (hot reload) and demo (local
+    # builds + one-click demo logins).
     compose_files.discard("docker-compose.dev.yml")
+    compose_files.discard("docker-compose.demo.yml")
 
     assert compose_files <= shipped, compose_files - shipped
+
+
+def test_bundle_never_ships_demo_override():
+    assert "docker-compose.demo.yml" not in deploy_files()
 
 
 def test_every_bundled_file_exists():
