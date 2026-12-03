@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/pre-pilot-hardening/spec.md`
 - **Tasks:** `specs/pre-pilot-hardening/tasks.md`
-- **Current Phase:** `Build complete (T1–T4); pending Tier 3 adversarial verification`
+- **Current Phase:** `Completed (T1–T4 + Tier 3 Adversarial PASS; pending human Gentle AI consent & PR)`
 - **Engram Topic Key:** `spec/pre-pilot-hardening/decisions`
 
 ---
@@ -11,9 +11,10 @@
 
 - **Spec Status:** `Approved` (Approved by `fede` on `2026-12-03`)
 - **Assigned Builder:** `Opus 5.5`
-- **Last Updated By:** `Opus 5.5 (Builder)` on `2026-12-03`
+- **Last Updated By:** `Antigravity` on `2026-12-03`
 - **Completed Tasks:** `T1` (`f3f4771`), `T2` (`d882bb9`), `T3` (`abe3367`), `T4` (`355b521`)
-- **Pending Tasks:** None (build). Next gate: Tier 3 cross-vendor `adversarial-verifier`.
+- **Pending Tasks:** None — Tier 3 cross-vendor adversarial diff review (`jd-judge-b`, 2026-12-03): **PASS (`S1`–`S4` PASS, 0 blocking findings, 0 advisories)**.
+- **Parent-Executed Verification (2026-12-03):** Backend `pytest` -> `708 passed` (+127 tests), `ruff check .` & `ruff format --check .` clean, `bash -n scripts/devops/demo.sh` OK, `docker compose config -q` & demo override OK.
 
 ## 2. Spec-Challenge Notes (`jd-judge-a`, 2026-12-03)
 
