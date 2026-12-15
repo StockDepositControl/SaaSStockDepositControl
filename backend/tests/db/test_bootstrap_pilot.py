@@ -307,3 +307,27 @@ async def test_bootstrap_pilot_sanitizes_username_provisions_sysadmin_and_valida
         by_uname = {u.username: [r.name for r in u.roles] for u in users}
         assert by_uname["j_1"] == ["administrador"]
         assert by_uname["sysadmin"] == ["administrador_sistema"]
+
+        # N1 regression: if sole sysadmin renames themselves, rerunning bootstrap with
+        # --sysadmin-username sysadmin MUST refuse (exit 4) instead of creating a 2nd!
+        sys_user = next(u for u in users if u.username == "sysadmin")
+        sys_user.username = "sysadmin_renamed"
+        await session.commit()
+
+    assert (
+        await run_bootstrap(
+            cfg, users_session_factory=users_sf, analytics_session_factory=analytics_sf
+        )
+        == 4
+    )
+    async with users_sf() as session:
+        users = (
+            (await session.execute(select(User).options(selectinload(User.roles))))
+            .scalars()
+            .all()
+        )
+        sysadmins = [
+            u for u in users if any(r.name == "administrador_sistema" for r in u.roles)
+        ]
+        assert len(sysadmins) == 1
+        assert sysadmins[0].username == "sysadmin_renamed"

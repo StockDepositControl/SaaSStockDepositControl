@@ -181,7 +181,8 @@ Do **not** run `backend/scripts/seed.py` against a real pharmacy database (`seed
 
 ```bash
 export PILOT_ADMIN_PASSWORD="<strong-password-at-least-8-chars>"
-docker compose exec -e PILOT_ADMIN_PASSWORD backend \
+export PILOT_SYSADMIN_PASSWORD="<strong-sysadmin-password-at-least-8-chars>"
+docker compose exec -e PILOT_ADMIN_PASSWORD -e PILOT_SYSADMIN_PASSWORD backend \
   python -m backend.scripts.bootstrap_pilot \
     --tenant-id <ERP_ID_EMPRESA> \
     --tenant-name "<Nombre de la Empresa>" \
@@ -198,7 +199,7 @@ docker compose exec -e PILOT_ADMIN_PASSWORD backend \
 - **Upgrading an existing install to exclusive `administrador_sistema` + `username` login:**
   1. **Warning:** Alembic migrations run automatically on `backend` container startup (`RUN_MIGRATIONS_USERS=true`). Take a pre-upgrade backup of `db_users` **before** pulling/restarting the new backend image:
      ```bash
-     docker compose exec mariadb mariadb-dump -u root -p"${MARIADB_ROOT_PASSWORD}" db_users > "db_users_backup_$(date +%Y%m%d_%H%M%S).sql"
+     ./scripts/devops/deploy.sh backup
      ```
   2. Start the updated stack and inspect the `backend` startup logs for the `user_id | email | username` migration mapping emitted by revision `d4e5f6a7b8c9`.
   3. Provision or promote the sole **Administrador de sistema** for the tenant (idempotent; required because `administrador` no longer accesses `/users`):

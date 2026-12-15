@@ -142,6 +142,60 @@ async def run_bootstrap(
                 )
                 return 4
 
+            if cfg.sysadmin_username is not None:
+                norm_sys_check = normalize_username(cfg.sysadmin_username)
+                existing_sys_check = (
+                    await u_check.execute(
+                        select(User)
+                        .options(selectinload(User.roles))
+                        .where(func.lower(User.username) == norm_sys_check)
+                    )
+                ).scalar_one_or_none()
+                if existing_sys_check is not None:
+                    if existing_sys_check.tenant_id != cfg.tenant_id:
+                        print(
+                            f"ERROR: sysadmin username '{norm_sys_check}' belongs to "
+                            f"tenant_id={existing_sys_check.tenant_id}.",
+                            file=sys.stderr,
+                        )
+                        return 4
+                    if not any(
+                        r.name == "administrador_sistema"
+                        for r in existing_sys_check.roles
+                    ):
+                        print(
+                            f"ERROR: username '{norm_sys_check}' already exists "
+                            "without administrador_sistema role.",
+                            file=sys.stderr,
+                        )
+                        return 4
+                tenant_users_check = (
+                    (
+                        await u_check.execute(
+                            select(User)
+                            .options(selectinload(User.roles))
+                            .where(User.tenant_id == cfg.tenant_id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                other_sysadmins = [
+                    u
+                    for u in tenant_users_check
+                    if any(r.name == "administrador_sistema" for r in u.roles)
+                    and u.username.lower() != norm_sys_check
+                ]
+                if other_sysadmins:
+                    holders = ", ".join(u.username for u in other_sysadmins)
+                    print(
+                        f"ERROR: tenant_id={cfg.tenant_id} already has "
+                        f"administrador_sistema ({holders}). Use manage_sysadmin.py "
+                        "with --transfer-demote-to to transfer.",
+                        file=sys.stderr,
+                    )
+                    return 4
+
         # 2. Upsert db_analytics.record_tenants
         async with analytics_sf() as a_session:
             record_tenant = (
@@ -177,7 +231,9 @@ async def run_bootstrap(
 
             enterprise = (
                 await u_session.execute(
-                    select(Enterprise).where(Enterprise.tenant_id == cfg.tenant_id)
+                    select(Enterprise)
+                    .where(Enterprise.tenant_id == cfg.tenant_id)
+                    .with_for_update()
                 )
             ).scalar_one_or_none()
             if enterprise:
@@ -284,6 +340,27 @@ async def run_bootstrap(
                         return 4
                     existing_sys.is_active = True
                 else:
+                    tenant_users_locked = (
+                        (
+                            await u_session.execute(
+                                select(User)
+                                .options(selectinload(User.roles))
+                                .where(User.tenant_id == cfg.tenant_id)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    if any(
+                        any(r.name == "administrador_sistema" for r in u.roles)
+                        for u in tenant_users_locked
+                    ):
+                        print(
+                            f"ERROR: tenant_id={cfg.tenant_id} already has an "
+                            "administrador_sistema.",
+                            file=sys.stderr,
+                        )
+                        return 4
                     sys_hash = BcryptPasswordHasher().hash(cfg.sysadmin_password or "")
                     u_session.add(
                         User(

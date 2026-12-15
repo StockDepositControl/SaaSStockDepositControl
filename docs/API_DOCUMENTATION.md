@@ -274,7 +274,7 @@ Self-service profile read and login credential rotation available to **all activ
 #### `GET /api/v1/articles`
 Retrieves a paginated list of catalog articles enriched with effective stock levels and current audit status for the active work session.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`administrador_sistema`, `administrador`, `supervisor`, `auditor`)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -477,7 +477,7 @@ The endpoint enforces one of two input modes:
 #### `GET /api/v1/stock/position`
 Retrieves the current physical and theoretical stock position of an article in a specified branch and deposit.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`administrador_sistema`, `administrador`, `supervisor`, `auditor`)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -585,7 +585,7 @@ Batch processor designed for mobile devices operating in offline mode. When mobi
 #### `GET /api/v1/stock/kpis`
 Returns database-aggregated dashboard KPIs for the active work session scoped to the user's tenant and branch. Enforces structural RBAC so valorized financial discrepancy totals are returned only to administrators.
 
-- **Authentication**: Bearer Token (`supervisor`, `auditor`; requires valid numeric `branch_id` claim or returns `403 Forbidden`)
+- **Authentication**: Bearer Token (`administrador_sistema`, `administrador`, `supervisor`, `auditor`)
 - **Status Code**: `200 OK`
 - **Query Parameters & Context Scoping**:
 
@@ -649,7 +649,7 @@ curl -X GET "http://localhost:8000/api/v1/stock/kpis?id_deposito=1" \
 ##### Status Codes & Error Responses
 - `200 OK`: Aggregated KPI metrics returned.
 - `401 Unauthorized`: Missing or invalid JWT Bearer token.
-- `403 Forbidden`: User role is not in `["administrador", "supervisor", "auditor"]`.
+- `403 Forbidden`: User role is not in `["administrador_sistema", "administrador", "supervisor", "auditor"]`.
 - `422 Unprocessable Entity`: Invalid query parameter (e.g., `id_deposito < 1`).
 
 ---
@@ -790,7 +790,7 @@ Applies fiscal VAT classification:
 
 Calculates total financial erosion based on unit cost plus VAT.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -841,7 +841,7 @@ Calculates total financial erosion based on unit cost plus VAT.
 Generates the **Goods Received & Injected Capital Report** (Altas / Ingresos de Stock).  
 Consolidates audit additions and calculates injected inventory value.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -885,7 +885,7 @@ Generates the **Daily Inventory Balance & Cost Ledger Report**.
 Consolidates physical and economic movements per day and calculates **Net Patrimonial Variation**:
 $$\Delta \text{Patrimonial} = \text{Total Altas (Valorizadas)} - \text{Total Mermas (Valorizadas)}$$
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -947,7 +947,7 @@ $$\Delta \text{Patrimonial} = \text{Total Altas (Valorizadas)} - \text{Total Mer
 #### `GET /api/v1/users`
 Retrieves all organization users belonging to the authenticated administrator's tenant, with optional inclusion of inactive accounts.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
 - **Query Parameters**:
 
@@ -991,7 +991,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
 ##### Status Codes & Error Responses
 - `200 OK`: Returns array of `UserResponse` objects for the administrator's tenant.
 - `401 Unauthorized`: Missing or invalid JWT Bearer token.
-- `403 Forbidden`: User does not hold the `administrador` role.
+- `403 Forbidden`: User does not hold the `administrador_sistema` role.
 - `422 Unprocessable Entity`: Invalid boolean query parameter.
 
 ---
@@ -999,7 +999,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
 #### `PATCH /api/v1/users/{user_id}/status`
 Activates or deactivates a user account within the administrator's tenant. Enforces anti-self-deactivation protection at the domain service layer so an administrator cannot lock themselves out. Deactivated users (`is_active: false`) are immediately blocked from authenticating via `POST /api/v1/auth/login`.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
 - **Path Parameters**:
   - `user_id` (integer, required): Target user identifier within the tenant.
@@ -1060,7 +1060,7 @@ curl -X PATCH "http://localhost:8000/api/v1/users/2/status" \
 #### `PUT /api/v1/users/{user_id}/roles`
 Assigns operational roles to a user within the administrator's tenant. Enforces a strict **single-role constraint** (exactly one role from `["administrador", "supervisor", "auditor"]`) and **anti-self-demotion protection** so an administrator cannot strip their own `administrador` role.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
 - **Path Parameters**:
   - `user_id` (integer, required): Target user identifier within the tenant.

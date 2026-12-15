@@ -41,18 +41,21 @@
 | Date | Task | Agent | Prompt ID | Tier | Status |
 |---|---|---|---|---|---|
 | `2026-12-15` | `T0` | `claude` | `architect/spec-challenge` | `3` | `Completed (6B / 11I / 6M addressed in v2)` |
-| `2026-12-15` | `V1` | `claude` | `reviewer/adversarial-diff-review` | `3` | `FAIL (3B + I1/I2/I4/I6/I7/I9) — all fixed in remediation commits` |
+| `2026-12-15` | `V1` | `claude` | `reviewer/adversarial-diff-review` | `3` | `FAIL (3B + I1/I2/I4/I6/I7/I9) — fixed in 851f62a, bf7cb15` |
+| `2026-12-15` | `V2` | `claude` | `reviewer/adversarial-diff-review` | `3` | `FAIL (N1/N2/N3 fixed; I5 CI MariaDB step awaiting human Ask-First approval)` |
 | V1 | claude | - | 0762d616-e7bd-4457-b17e-95d76048b5be | - | 2026-12-15 |
+| V2 | claude | - | f6beb551-5c69-4f6f-aa02-7c390a39e74b | - | 2026-12-15 |
 
 ## 5. Prompt Versions
 
 - `architect/spec-challenge` (resolved via `ai-delegate`)
 
 | V1 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
+| V2 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
 ## 6. Open Questions & Blockers
 
 - None. Spec approved on 2026-12-15.
 
 ## 7. Next Action
 
-- Run Tier 3 adversarial re-verification (`V2`) with raw diff and full verification outputs, then mark `Complete` on `PASS`.
+- Obtain human decision on `I5` (authorize adding a populated MariaDB migration upgrade/downgrade test step to `.github/workflows/ci.yml`, or amend `spec.md` §8 to accept SQLite + Alembic head verification + pre-upgrade `deploy.sh backup`), then run final Tier 3 `V3` sign-off.
