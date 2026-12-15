@@ -2,7 +2,7 @@ import re
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,64}$")
@@ -39,8 +39,50 @@ class AuthToken(BaseModel):
 
 
 class LoginCredentials(BaseModel):
-    email: str
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(..., min_length=3, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def _normalize_username(cls, value: str) -> str:
+        return normalize_username(value)
+
+
+class UserRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(..., min_length=3, max_length=64)
     password: str
+    confirm_password: str
+
+    @field_validator("username")
+    @classmethod
+    def _normalize_username(cls, value: str) -> str:
+        return normalize_username(value)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_bcrypt_password(value)
+
+    @model_validator(mode="after")
+    def _check_passwords_match(self) -> "UserRegisterRequest":
+        if self.password != self.confirm_password:
+            raise ValueError("Passwords do not match")
+        return self
+
+
+class RegisterResponse(BaseModel):
+    user_id: int
+    username: str
+    roles: List[UserRole]
+    is_active: bool
+    branch_id: Optional[int] = None
+    message: str
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserBase(BaseModel):

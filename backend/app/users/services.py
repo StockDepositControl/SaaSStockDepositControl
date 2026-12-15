@@ -1,3 +1,4 @@
+import os
 from typing import List, Optional
 
 from backend.app.branches.ports import BranchRepositoryPort
@@ -6,10 +7,20 @@ from backend.app.exceptions import (
     BusinessRuleViolationException,
     ConflictException,
     EntityNotFoundException,
+    ServiceUnavailableException,
+    TooManyRequestsException,
 )
 from backend.app.ports.security import PasswordHasher, TokenProvider
-from backend.app.users.models import AuthToken, User, UserRole
+from backend.app.users.models import (
+    AuthToken,
+    User,
+    UserRole,
+    normalize_username,
+)
 from backend.app.users.ports import UserRepositoryPort
+
+# Precomputed valid bcrypt hash used to equalize timing when a username is not found.
+_DUMMY_BCRYPT_HASH = "$2b$12$C6UzMDM.H6dfI/f/IKxGhu6S3sT1pY9o9M6xY/s3H4kG7c5e5m2a."
 
 
 class AuthService:
@@ -25,23 +36,7 @@ class AuthService:
         self.token_provider = token_provider
         self.access_token_expire_minutes = access_token_expire_minutes
 
-    async def authenticate(self, email: str, password: str) -> AuthToken:
-        """
-        Authenticates a user by email using password_hasher,
-        and returns a signed AuthToken containing JWT claims.
-        Rejects inactive user accounts.
-        """
-        user = await self.user_repository.get_by_email(email=email)
-        if not user:
-            raise EntityNotFoundException("User not found")
-
-        if not user.is_active:
-            raise BusinessRuleViolationException("User account is inactive")
-
-        stored_hash = await self.user_repository.get_password_hash(email=email)
-        if not stored_hash or not self.password_hasher.verify(password, stored_hash):
-            raise BusinessRuleViolationException("Invalid credentials")
-
+    def _issue_token(self, user: User) -> AuthToken:
         if not user.roles:
             raise AuthorizationException("User account has no assigned roles")
 
@@ -49,7 +44,8 @@ class AuthService:
         role_str = first_role.value if hasattr(first_role, "value") else str(first_role)
 
         token_data = {
-            "sub": user.email,
+            "sub": user.username,
+            "username": user.username,
             "role": role_str,
             "tenant_id": user.tenant_id,
             "branch_id": user.branch_id,
@@ -62,6 +58,91 @@ class AuthService:
         )
 
         return AuthToken(access_token=access_token, token_type="bearer")
+
+    async def authenticate(self, username: str, password: str) -> AuthToken:
+        """
+        Authenticates a user by normalized username and password.
+        Runs dummy bcrypt verification on unknown usernames to prevent enumeration,
+        and returns 403 (AuthorizationException) only after valid password check
+        when the account is inactive.
+        """
+        normalized = username.strip().lower()
+        user = await self.user_repository.get_by_username(
+            username=normalized, include_inactive=True
+        )
+        if not user:
+            self.password_hasher.verify(password, _DUMMY_BCRYPT_HASH)
+            raise BusinessRuleViolationException("Invalid credentials")
+
+        stored_hash = await self.user_repository.get_password_hash_by_username(
+            username=normalized, include_inactive=True
+        )
+        if not stored_hash or not self.password_hasher.verify(password, stored_hash):
+            raise BusinessRuleViolationException("Invalid credentials")
+
+        if not user.is_active:
+            raise AuthorizationException("User account is inactive")
+
+        return self._issue_token(user)
+
+    async def _resolve_registration_tenant_id(self) -> int:
+        raw_default = os.getenv("DEFAULT_TENANT_ID", "").strip()
+        if raw_default:
+            try:
+                tenant_id = int(raw_default)
+            except ValueError as exc:
+                raise ServiceUnavailableException(
+                    "Invalid DEFAULT_TENANT_ID configuration"
+                ) from exc
+            if tenant_id < 1 or not await self.user_repository.enterprise_exists(
+                tenant_id
+            ):
+                raise ServiceUnavailableException(
+                    "Configured DEFAULT_TENANT_ID does not exist"
+                )
+            return tenant_id
+
+        sole_tenant = await self.user_repository.get_default_tenant_id()
+        if sole_tenant is None:
+            raise ServiceUnavailableException("Default tenant cannot be resolved")
+        return sole_tenant
+
+    async def register(self, username: str, password: str) -> User:
+        """
+        Public self-registration creating an inactive auditor without a branch.
+        Enforces PUBLIC_REGISTRATION_ENABLED and MAX_PENDING_USERS_PER_TENANT.
+        """
+        enabled_raw = os.getenv("PUBLIC_REGISTRATION_ENABLED", "true").strip().lower()
+        if enabled_raw in {"false", "0", "no", "off"}:
+            raise AuthorizationException("Public registration is currently disabled")
+
+        normalized = normalize_username(username)
+        tenant_id = await self._resolve_registration_tenant_id()
+
+        max_pending_raw = os.getenv("MAX_PENDING_USERS_PER_TENANT", "50").strip()
+        try:
+            max_pending = max(1, int(max_pending_raw))
+        except ValueError:
+            max_pending = 50
+
+        pending_count = await self.user_repository.count_pending_auditors(tenant_id)
+        if pending_count >= max_pending:
+            raise TooManyRequestsException(
+                "Registration limit reached; contact the System Administrator"
+            )
+
+        if await self.user_repository.exists_by_username_globally(normalized):
+            raise ConflictException("Username already exists")
+
+        password_hash = self.password_hasher.hash(password)
+        return await self.user_repository.create_user(
+            tenant_id=tenant_id,
+            username=normalized,
+            password_hash=password_hash,
+            role=UserRole.AUDITOR,
+            branch_id=None,
+            is_active=False,
+        )
 
     async def get_current_user(self, user_id: int, tenant_id: int) -> User:
         """
