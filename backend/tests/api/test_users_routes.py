@@ -64,8 +64,8 @@ def test_users_forbidden_for_auditor(client, mock_user_service):
 
 def test_list_users_as_admin(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -113,8 +113,8 @@ def test_list_users_as_admin(client, mock_user_service):
 
 def test_update_user_status_success(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -146,8 +146,8 @@ def test_update_user_status_success(client, mock_user_service):
 
 def test_update_user_status_self_deactivation_forbidden(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -163,8 +163,8 @@ def test_update_user_status_self_deactivation_forbidden(client, mock_user_servic
 
 def test_update_user_status_not_found(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -179,8 +179,8 @@ def test_update_user_status_not_found(client, mock_user_service):
 
 def test_assign_user_roles_success(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -210,8 +210,8 @@ def test_assign_user_roles_success(client, mock_user_service):
 
 def test_assign_user_roles_empty_roles(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -227,8 +227,8 @@ def test_assign_user_roles_empty_roles(client, mock_user_service):
 
 def test_assign_user_roles_multiple_roles_forbidden(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -246,8 +246,8 @@ def test_assign_user_roles_multiple_roles_forbidden(client, mock_user_service):
 
 def test_assign_user_roles_self_demotion_forbidden(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -266,8 +266,8 @@ def test_assign_user_roles_self_demotion_forbidden(client, mock_user_service):
 
 def test_assign_user_roles_invalid_role_enum(client):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "id_usuario": 1,
     }
@@ -280,8 +280,8 @@ def test_assign_user_roles_invalid_role_enum(client):
 
 def test_create_user_success_returns_201_and_hides_password(client, mock_user_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "branch_id": 1,
         "id_usuario": 1,
@@ -301,6 +301,7 @@ def test_create_user_success_returns_201_and_hides_password(client, mock_user_se
     resp = client.post(
         "/api/v1/users",
         json={
+            "username": "lucia",
             "first_name": "Lucia",
             "last_name": "Gomez",
             "email": "Lucia@Tenant.com",
@@ -344,8 +345,8 @@ def test_create_user_duplicate_email_returns_409(client, mock_user_service):
     from backend.app.exceptions import ConflictException
 
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "branch_id": 1,
         "id_usuario": 1,
@@ -358,6 +359,7 @@ def test_create_user_duplicate_email_returns_409(client, mock_user_service):
     resp = client.post(
         "/api/v1/users",
         json={
+            "username": "dup_user",
             "first_name": "Dup",
             "last_name": "User",
             "email": "dup@tenant.com",
@@ -372,8 +374,8 @@ def test_create_user_missing_branch_when_admin_has_no_branch_returns_400(
     client, mock_user_service
 ):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "branch_id": None,
         "id_usuario": 1,
@@ -383,6 +385,7 @@ def test_create_user_missing_branch_when_admin_has_no_branch_returns_400(
     resp = client.post(
         "/api/v1/users",
         json={
+            "username": "nobranch",
             "first_name": "No",
             "last_name": "Branch",
             "email": "nobranch@tenant.com",
@@ -441,6 +444,7 @@ async def test_create_user_real_db_roundtrip_login_and_global_409():
 
     created = await user_svc.create_user(
         tenant_id=1,
+        username="maria",
         first_name="Maria",
         last_name="Perez",
         email="Maria@Farmacia.com",
@@ -448,25 +452,27 @@ async def test_create_user_real_db_roundtrip_login_and_global_409():
         role=UserRole.SUPERVISOR,
         branch_id=1,
     )
+    assert created.username == "maria"
     assert created.email == "maria@farmacia.com"
     assert created.roles == [UserRole.SUPERVISOR]
 
-    # Immediately authenticate the created user
+    # Immediately authenticate the created user by username
     auth_svc = AuthService(
         user_repository=user_repo,
         password_hasher=hasher,
         token_provider=PyJWTTokenProvider(secret_key="a" * 32),
     )
-    token = await auth_svc.authenticate("maria@farmacia.com", "StrongPassword99")
+    token = await auth_svc.authenticate("maria", "StrongPassword99")
     assert token.access_token
 
-    # Global email uniqueness: creating same email in tenant 2 MUST raise Conflict
+    # Global username uniqueness: creating same username in tenant 2 MUST raise Conflict
     with pytest.raises(ConflictException):
         await user_svc.create_user(
             tenant_id=2,
+            username="MARIA",
             first_name="Other",
             last_name="Tenant",
-            email="MARIA@farmacia.com",
+            email="other@farmacia.com",
             password="StrongPassword99",
             role=UserRole.AUDITOR,
             branch_id=2,
@@ -476,6 +482,7 @@ async def test_create_user_real_db_roundtrip_login_and_global_409():
     with pytest.raises(EntityNotFoundException):
         await user_svc.create_user(
             tenant_id=1,
+            username="cross_user",
             first_name="Cross",
             last_name="Branch",
             email="cross@farmacia.com",

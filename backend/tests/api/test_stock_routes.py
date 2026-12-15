@@ -379,30 +379,15 @@ def test_post_single_audit_defaults_omitted_deposit_and_branch(mock_audit_servic
     app.dependency_overrides.clear()
 
 
-def test_post_single_audit_defaults_branch_when_claim_missing(mock_audit_service):
+def test_post_single_audit_fails_closed_when_branch_claim_missing(mock_audit_service):
     from backend.api.v1.stock import require_audit_writer_roles
-    from backend.app.movements.domain import TipoAccion
-    from backend.app.movements.schemas import AuditEntryResult
 
     app.dependency_overrides[require_audit_writer_roles] = lambda: {
-        "sub": "auditor@example.com",
+        "sub": "auditor",
         "role": "auditor",
         "tenant_id": "1",
         "id_usuario": 5,
     }
-
-    mock_audit_service.register_single_audit.return_value = AuditEntryResult(
-        client_uuid="uuid-fallback-2",
-        id_articulo="1042",
-        stock_real=100,
-        stock_fisico_contado=90,
-        delta_stock=-10,
-        tipo_accion=TipoAccion.BAJA,
-        cantidad_afectada=10,
-        audit_quantity=90,
-        monto_valorizado=Decimal("1500.0000"),
-        audit_id=102,
-    )
     app.dependency_overrides[get_audit_service] = lambda: mock_audit_service
 
     client = TestClient(app)
@@ -414,12 +399,8 @@ def test_post_single_audit_defaults_branch_when_claim_missing(mock_audit_service
         },
     )
 
-    assert response.status_code == 201
-    call_args = mock_audit_service.register_single_audit.call_args
-    assert call_args is not None
-    effective_entry = call_args.kwargs["entry"]
-    assert effective_entry.id_sucursal == 1
-    assert effective_entry.id_deposito == 1
+    assert response.status_code == 403
+    mock_audit_service.register_single_audit.assert_not_awaited()
 
     app.dependency_overrides.clear()
 

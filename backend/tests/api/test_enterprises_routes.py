@@ -126,7 +126,9 @@ def test_create_enterprise_forbidden_for_tenant_admin(client, mock_enterprise_se
     mock_enterprise_service.create_enterprise.assert_not_called()
 
 
-def test_enterprise_own_tenant_get_and_update_succeed(client, mock_enterprise_service):
+def test_enterprise_own_tenant_get_succeeds_and_mutations_return_403(
+    client, mock_enterprise_service
+):
     app.dependency_overrides[get_current_user_claims] = lambda: {
         "sub": "admin@tenant1.com",
         "role": "administrador",
@@ -138,13 +140,11 @@ def test_enterprise_own_tenant_get_and_update_succeed(client, mock_enterprise_se
     mock_enterprise_service.get_enterprise.return_value = Enterprise(
         tenant_id=1, description="Farmacia Central"
     )
-    mock_enterprise_service.update_enterprise.return_value = Enterprise(
-        tenant_id=1, description="Farmacia Renovada"
-    )
 
     assert client.get("/api/v1/enterprises/1").status_code == status.HTTP_200_OK
-    resp = client.put(
+    resp_put = client.put(
         "/api/v1/enterprises/1", json={"description": "Farmacia Renovada"}
     )
-    assert resp.status_code == status.HTTP_200_OK
-    assert resp.json()["description"] == "Farmacia Renovada"
+    assert resp_put.status_code == status.HTTP_403_FORBIDDEN
+    resp_del = client.delete("/api/v1/enterprises/1")
+    assert resp_del.status_code == status.HTTP_403_FORBIDDEN

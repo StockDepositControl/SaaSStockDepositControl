@@ -138,6 +138,12 @@ def test_missing_tenant_claim_returns_401_across_routes(client):
         ).status_code
         == status.HTTP_401_UNAUTHORIZED
     )
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
+        "branch_id": 1,
+        "id_usuario": 1,
+    }
     assert client.get("/api/v1/users").status_code == status.HTTP_401_UNAUTHORIZED
 
 

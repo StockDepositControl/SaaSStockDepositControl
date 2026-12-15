@@ -159,3 +159,72 @@ async def test_assign_roles_self_demotion_raises_exception(
         exc_info.value
     )
     mock_user_repo.update_roles.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_sysadmin_singleton_and_branch_activation_guards(
+    user_service, mock_user_repo
+):
+    from backend.app.exceptions import ConflictException
+
+    # Promoting another user to administrador_sistema when one exists -> Conflict
+    auditor = create_sample_user(user_id=2, roles=[UserRole.AUDITOR], is_active=False)
+    mock_user_repo.get_by_id.return_value = auditor
+    mock_user_repo.count_users_with_role.return_value = 1
+    with pytest.raises(ConflictException):
+        await user_service.assign_roles(
+            tenant_id=1,
+            target_user_id=2,
+            roles=[UserRole.ADMINISTRADOR_SISTEMA],
+            actor_user_id=1,
+        )
+
+    # Reassigning administrador_sistema to self is a no-op
+    sysadmin = create_sample_user(
+        user_id=1, roles=[UserRole.ADMINISTRADOR_SISTEMA], is_active=True
+    )
+    mock_user_repo.get_by_id.return_value = sysadmin
+    same = await user_service.assign_roles(
+        tenant_id=1,
+        target_user_id=1,
+        roles=[UserRole.ADMINISTRADOR_SISTEMA],
+        actor_user_id=1,
+    )
+    assert same.user_id == 1
+
+    # Self-demotion of administrador_sistema -> BusinessRuleViolationException
+    with pytest.raises(BusinessRuleViolationException):
+        await user_service.assign_roles(
+            tenant_id=1,
+            target_user_id=1,
+            roles=[UserRole.ADMINISTRADOR],
+            actor_user_id=1,
+        )
+
+    # Activating auditor with branch_id=None -> BusinessRuleViolationException
+    branchless_aud = User(
+        user_id=5,
+        tenant_id=1,
+        username="jdoe",
+        roles=[UserRole.AUDITOR],
+        branch_id=None,
+        is_active=False,
+    )
+    mock_user_repo.get_by_id.return_value = branchless_aud
+    with pytest.raises(BusinessRuleViolationException, match="Branch assignment"):
+        await user_service.update_status(
+            tenant_id=1, target_user_id=5, is_active=True, actor_user_id=1
+        )
+
+    # Clearing branch on active auditor -> BusinessRuleViolationException
+    active_aud = User(
+        user_id=6,
+        tenant_id=1,
+        username="active_aud",
+        roles=[UserRole.AUDITOR],
+        branch_id=1,
+        is_active=True,
+    )
+    mock_user_repo.get_by_id.return_value = active_aud
+    with pytest.raises(BusinessRuleViolationException, match="Cannot clear branch"):
+        await user_service.update_branch(tenant_id=1, target_user_id=6, branch_id=None)
