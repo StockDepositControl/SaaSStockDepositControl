@@ -246,21 +246,25 @@ async def run_manage_sysadmin(
                 action = "promoted"
             else:
                 if existing_global is not None:
-                    existing_global.roles = [sys_role]
-                    existing_global.is_active = True
-                    action = "promoted-existing"
-                else:
-                    hashed = BcryptPasswordHasher().hash(cfg.password or "")
-                    new_user = User(
-                        tenant_id=cfg.tenant_id,
-                        username=target_username,
-                        password_hash=hashed,
-                        branch_id=cfg.branch_id,
-                        is_active=True,
-                        roles=[sys_role],
+                    print(
+                        f"ERROR: username '{target_username}' already exists and is "
+                        "not the tenant's administrador_sistema. Refusing to "
+                        "promote via --create-username; use --promote-username "
+                        "explicitly.",
+                        file=sys.stderr,
                     )
-                    session.add(new_user)
-                    action = "created"
+                    return 4
+                hashed = BcryptPasswordHasher().hash(cfg.password or "")
+                new_user = User(
+                    tenant_id=cfg.tenant_id,
+                    username=target_username,
+                    password_hash=hashed,
+                    branch_id=cfg.branch_id,
+                    is_active=True,
+                    roles=[sys_role],
+                )
+                session.add(new_user)
+                action = "created"
 
             await session.commit()
     except (OperationalError, SQLAlchemyError) as exc:

@@ -6,6 +6,7 @@ import pytest
 from backend.api.dependencies.auth import get_current_user_claims
 from backend.api.dependencies.services import (
     get_article_catalog_orchestrator,
+    get_article_search_service,
     get_audit_service,
     get_branch_service,
     get_enterprise_service,
@@ -135,8 +136,43 @@ def test_sysadmin_blocked_from_reports_and_masked_on_articles_and_kpis(client):
     assert mock_kpi.get_dashboard_kpis.call_args.kwargs["is_admin"] is False
     assert "monto_valorizado_total" not in r_kpis.json()
 
+    # Branchless sysadmin reading /stock/position?id_sucursal=2 gets 200 masked (I1)
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
+        "tenant_id": 1,
+        "branch_id": None,
+        "user_id": 1,
+    }
+    mock_search = AsyncMock()
+    mock_search.get_article_by_id.return_value = Articulo(
+        id_articulo="ART-1",
+        presentacion="Caja",
+        des_articulo="Ibuprofeno",
+        id_marca=1,
+        des_marca="Bayer",
+        id_familia="01",
+        des_familia="Medicamentos",
+        id_grupo="01",
+        des_grupo="Analgesicos",
+        pcio_com_siva=Decimal("123.45"),
+        fue_auditado=False,
+    )
+    mock_audit = AsyncMock()
+    mock_audit.work_session_service = None
+    mock_audit.stock_lookup_service = AsyncMock()
+    mock_audit.stock_lookup_service.get_effective_stock.return_value = AsyncMock(
+        stock_real=12
+    )
+    app.dependency_overrides[get_article_search_service] = lambda: mock_search
+    app.dependency_overrides[get_audit_service] = lambda: mock_audit
+    r_pos = client.get("/api/v1/stock/position?id_articulo=ART-1&id_sucursal=2")
+    assert r_pos.status_code == status.HTTP_200_OK
+    assert r_pos.json()["id_sucursal"] == 2
+    assert "pcio_com_siva" not in r_pos.json()
 
-def test_audit_write_fails_closed_when_branch_claim_missing(client):
+
+def test_audit_write_fails_closed_when_branch_claim_missing_or_malformed(client):
     app.dependency_overrides[get_current_user_claims] = lambda: {
         "sub": "unassigned_aud",
         "role": "auditor",
@@ -152,7 +188,28 @@ def test_audit_write_fails_closed_when_branch_claim_missing(client):
         json={"id_articulo": "ART-1", "stock_fisico_contado": 5},
     )
     assert r.status_code == status.HTTP_403_FORBIDDEN
+
+    r_batch = client.post(
+        "/api/v1/stock/audit/batch",
+        json={"items": [{"id_articulo": "ART-1", "stock_fisico_contado": 5}]},
+    )
+    assert r_batch.status_code == status.HTTP_403_FORBIDDEN
+
+    # Malformed non-numeric branch claim returns 403, never 500 (I2)
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "bad_claim_aud",
+        "role": "auditor",
+        "tenant_id": 1,
+        "branch_id": "not-an-int",
+        "user_id": 23,
+    }
+    r_bad = client.post(
+        "/api/v1/stock/audit",
+        json={"id_articulo": "ART-1", "stock_fisico_contado": 5},
+    )
+    assert r_bad.status_code == status.HTTP_403_FORBIDDEN
     mock_audit.register_single_audit.assert_not_awaited()
+    mock_audit.register_batch_audit.assert_not_awaited()
 
 
 def test_branches_and_enterprises_per_method_rbac(client):

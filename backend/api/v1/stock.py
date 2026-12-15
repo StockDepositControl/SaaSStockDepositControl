@@ -56,8 +56,22 @@ def _enforce_branch_scope(
     the caller's JWT has no branch_id instead of falling back to branch 1.
     """
     user_role = str(claims.get("role", "")).lower()
+    is_cross_branch_reader = user_role in {"administrador", "administrador_sistema"}
     jwt_branch = claims.get("branch_id")
-    jwt_branch_int = int(jwt_branch) if jwt_branch is not None else None
+    jwt_branch_int: Optional[int] = None
+    if jwt_branch is not None:
+        if isinstance(jwt_branch, bool):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid branch claim",
+            )
+        try:
+            jwt_branch_int = int(jwt_branch)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid branch claim",
+            ) from exc
 
     if require_branch and jwt_branch_int is None:
         raise HTTPException(
@@ -65,7 +79,7 @@ def _enforce_branch_scope(
             detail="Branch assignment is required to register stock audits",
         )
 
-    if user_role != "administrador" and jwt_branch_int is not None:
+    if not is_cross_branch_reader and jwt_branch_int is not None:
         if requested_branch_id is not None and requested_branch_id != jwt_branch_int:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -73,7 +87,7 @@ def _enforce_branch_scope(
             )
         return jwt_branch_int
 
-    if user_role != "administrador" and requested_branch_id is not None:
+    if not is_cross_branch_reader and requested_branch_id is not None:
         # Non-admin without a branch claim must not pick an arbitrary branch.
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -318,6 +318,12 @@ class UserService:
                 f"User {target_user_id} not found in this tenant"
             )
 
+        if not is_active and UserRole.ADMINISTRADOR_SISTEMA in user.roles:
+            raise BusinessRuleViolationException(
+                "System administrator accounts can only be modified via the "
+                "manage_sysadmin CLI"
+            )
+
         if (
             is_active
             and any(r in {UserRole.SUPERVISOR, UserRole.AUDITOR} for r in user.roles)
@@ -394,15 +400,16 @@ class UserService:
 
         target_role = roles[0]
 
+        if (
+            UserRole.ADMINISTRADOR_SISTEMA in user.roles
+            and target_role != UserRole.ADMINISTRADOR_SISTEMA
+        ):
+            raise BusinessRuleViolationException(
+                "System administrator role can only be transferred via the "
+                "manage_sysadmin CLI"
+            )
+
         if target_user_id == actor_user_id:
-            if (
-                UserRole.ADMINISTRADOR_SISTEMA in user.roles
-                and target_role != UserRole.ADMINISTRADOR_SISTEMA
-            ):
-                raise BusinessRuleViolationException(
-                    "System administrators cannot remove the system administrator "
-                    "role from themselves"
-                )
             if (
                 UserRole.ADMINISTRADOR in user.roles
                 and target_role != UserRole.ADMINISTRADOR

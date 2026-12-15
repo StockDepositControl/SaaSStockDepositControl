@@ -14,6 +14,7 @@ Exit codes:
 import argparse
 import asyncio
 import os
+import re
 import sys
 from dataclasses import dataclass
 from typing import Optional, Sequence
@@ -30,8 +31,9 @@ from backend.adapters.repositories.models.users import (
     User,
 )
 from backend.adapters.security.password_hasher import BcryptPasswordHasher
+from backend.app.users.models import normalize_username, validate_bcrypt_password
 from dotenv import load_dotenv
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
@@ -43,6 +45,17 @@ CANONICAL_ROLES = (
     ("auditor", "Warehouse floor auditor"),
 )
 MIN_PASSWORD_LENGTH = 8
+_USERNAME_SANITIZE_RE = re.compile(r"[^a-z0-9._-]")
+
+
+def _derive_safe_username(email: str) -> str:
+    local = email.strip().lower().split("@", 1)[0]
+    cleaned = _USERNAME_SANITIZE_RE.sub("_", local)
+    if not cleaned:
+        cleaned = "admin"
+    while len(cleaned) < 3:
+        cleaned += "0"
+    return cleaned[:64]
 
 
 @dataclass(frozen=True)
@@ -57,6 +70,8 @@ class BootstrapConfig:
     admin_first_name: str = "Administrador"
     admin_last_name: str = "Piloto"
     admin_username: Optional[str] = None
+    sysadmin_username: Optional[str] = None
+    sysadmin_password: Optional[str] = None
 
 
 async def run_bootstrap(
@@ -65,8 +80,18 @@ async def run_bootstrap(
     analytics_session_factory: Optional[async_sessionmaker] = None,
 ) -> int:
     normalized_email = cfg.admin_email.strip().lower()
-    if len(cfg.admin_password) < MIN_PASSWORD_LENGTH or "@" not in normalized_email:
-        print("ERROR: Invalid admin email or password (< 8 chars).", file=sys.stderr)
+    if "@" not in normalized_email:
+        print("ERROR: Invalid admin email.", file=sys.stderr)
+        return 2
+    try:
+        validate_bcrypt_password(cfg.admin_password)
+        if cfg.admin_username is not None:
+            normalize_username(cfg.admin_username)
+        if cfg.sysadmin_username is not None:
+            normalize_username(cfg.sysadmin_username)
+            validate_bcrypt_password(cfg.sysadmin_password or "")
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
     users_sf = users_session_factory or get_users_session_factory()
@@ -213,9 +238,9 @@ async def run_bootstrap(
             else:
                 hashed = BcryptPasswordHasher().hash(cfg.admin_password)
                 derived_username = (
-                    cfg.admin_username.strip().lower()
+                    normalize_username(cfg.admin_username)
                     if cfg.admin_username
-                    else normalized_email.split("@", 1)[0]
+                    else _derive_safe_username(normalized_email)
                 )
                 admin_user = User(
                     tenant_id=cfg.tenant_id,
@@ -229,6 +254,47 @@ async def run_bootstrap(
                     roles=[role_map["administrador"]],
                 )
                 u_session.add(admin_user)
+                await u_session.flush()
+
+            if cfg.sysadmin_username is not None:
+                norm_sys = normalize_username(cfg.sysadmin_username)
+                existing_sys = (
+                    await u_session.execute(
+                        select(User)
+                        .options(selectinload(User.roles))
+                        .where(func.lower(User.username) == norm_sys)
+                    )
+                ).scalar_one_or_none()
+                if existing_sys is not None:
+                    if existing_sys.tenant_id != cfg.tenant_id:
+                        print(
+                            f"ERROR: sysadmin username '{norm_sys}' belongs to "
+                            f"tenant_id={existing_sys.tenant_id}.",
+                            file=sys.stderr,
+                        )
+                        return 4
+                    if not any(
+                        r.name == "administrador_sistema" for r in existing_sys.roles
+                    ):
+                        print(
+                            f"ERROR: username '{norm_sys}' already exists without "
+                            "administrador_sistema role.",
+                            file=sys.stderr,
+                        )
+                        return 4
+                    existing_sys.is_active = True
+                else:
+                    sys_hash = BcryptPasswordHasher().hash(cfg.sysadmin_password or "")
+                    u_session.add(
+                        User(
+                            tenant_id=cfg.tenant_id,
+                            username=norm_sys,
+                            password_hash=sys_hash,
+                            branch_id=cfg.branch_id,
+                            is_active=True,
+                            roles=[role_map["administrador_sistema"]],
+                        )
+                    )
 
             await u_session.commit()
     except (OperationalError, SQLAlchemyError) as exc:
@@ -262,6 +328,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--admin-first-name", type=str, default="Administrador")
     parser.add_argument("--admin-last-name", type=str, default="Piloto")
+    parser.add_argument("--admin-username", type=str, default=None)
+    parser.add_argument("--sysadmin-username", type=str, default=None)
+    parser.add_argument(
+        "--sysadmin-password-env",
+        type=str,
+        default="PILOT_SYSADMIN_PASSWORD",
+        help="Environment variable holding the initial sysadmin password",
+    )
     return parser.parse_args(argv)
 
 
@@ -273,13 +347,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return int(exc.code) if isinstance(exc.code, int) else 2
 
     password = os.getenv(args.admin_password_env, "")
-    if not password or len(password) < MIN_PASSWORD_LENGTH:
+    try:
+        validate_bcrypt_password(password)
+    except ValueError as exc:
         print(
-            f"ERROR: Environment variable '{args.admin_password_env}' must be set "
-            f"with at least {MIN_PASSWORD_LENGTH} characters.",
+            f"ERROR: Environment variable '{args.admin_password_env}': {exc}",
             file=sys.stderr,
         )
         return 2
+
+    sysadmin_password: Optional[str] = None
+    if args.sysadmin_username:
+        sysadmin_password = os.getenv(args.sysadmin_password_env, "")
+        try:
+            normalize_username(args.sysadmin_username)
+            validate_bcrypt_password(sysadmin_password)
+        except ValueError as exc:
+            print(
+                f"ERROR: SysAdmin config ({args.sysadmin_password_env}): {exc}",
+                file=sys.stderr,
+            )
+            return 2
 
     if args.tenant_id < 1 or args.branch_id < 1:
         print("ERROR: tenant-id and branch-id must be >= 1.", file=sys.stderr)
@@ -295,6 +383,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         admin_password=password,
         admin_first_name=args.admin_first_name.strip(),
         admin_last_name=args.admin_last_name.strip(),
+        admin_username=args.admin_username,
+        sysadmin_username=args.sysadmin_username,
+        sysadmin_password=sysadmin_password,
     )
     return asyncio.run(run_bootstrap(cfg))
 

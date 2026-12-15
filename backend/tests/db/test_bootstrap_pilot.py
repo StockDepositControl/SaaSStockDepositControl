@@ -244,3 +244,66 @@ async def test_bootstrap_pilot_does_not_demote_existing_sysadmin(pilot_dbs):
             )
         ).scalar_one()
         assert [r.name for r in user.roles] == ["administrador_sistema"]
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_pilot_sanitizes_username_provisions_sysadmin_and_validates_72b(
+    pilot_dbs,
+):
+    from backend.scripts.bootstrap_pilot import BootstrapConfig, run_bootstrap
+
+    users_sf, analytics_sf = pilot_dbs
+
+    # >72 UTF-8 byte password rejected cleanly with exit 2
+    bad_pw_cfg = BootstrapConfig(
+        tenant_id=1,
+        tenant_name="Farmacia Central",
+        pharmacy_code="FARM-001",
+        branch_id=5,
+        branch_name="Sucursal Centro",
+        admin_email="j+1@empresa.com",
+        admin_password="中" * 25,
+    )
+    assert (
+        await run_bootstrap(
+            bad_pw_cfg,
+            users_session_factory=users_sf,
+            analytics_session_factory=analytics_sf,
+        )
+        == 2
+    )
+
+    cfg = BootstrapConfig(
+        tenant_id=1,
+        tenant_name="Farmacia Central",
+        pharmacy_code="FARM-001",
+        branch_id=5,
+        branch_name="Sucursal Centro",
+        admin_email="j+1@empresa.com",
+        admin_password="ValidPassword123",
+        sysadmin_username="sysadmin",
+        sysadmin_password="SysAdminPassword123",
+    )
+    assert (
+        await run_bootstrap(
+            cfg, users_session_factory=users_sf, analytics_session_factory=analytics_sf
+        )
+        == 0
+    )
+    # Idempotent rerun
+    assert (
+        await run_bootstrap(
+            cfg, users_session_factory=users_sf, analytics_session_factory=analytics_sf
+        )
+        == 0
+    )
+
+    async with users_sf() as session:
+        users = (
+            (await session.execute(select(User).options(selectinload(User.roles))))
+            .scalars()
+            .all()
+        )
+        by_uname = {u.username: [r.name for r in u.roles] for u in users}
+        assert by_uname["j_1"] == ["administrador"]
+        assert by_uname["sysadmin"] == ["administrador_sistema"]

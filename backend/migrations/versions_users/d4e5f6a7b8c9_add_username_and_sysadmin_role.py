@@ -22,7 +22,7 @@ SYSADMIN_ROLE = (
     "administrador_sistema",
     "System administrator managing users, roles, and branch assignments",
 )
-_SANITIZE_RE = re.compile(r"[^a-z0-9._-]+")
+_SANITIZE_RE = re.compile(r"[^a-z0-9._-]")
 MAX_USERNAME_LEN = 64
 
 

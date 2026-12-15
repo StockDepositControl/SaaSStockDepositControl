@@ -122,7 +122,7 @@ def test_migration_upgrade_backfill_determinism_and_stdout_report(capsys):
                 VALUES
                     (1, 1, 'Admin', 'A', 'Admin@a.com', 'h1', 1),
                     (2, 2, 'Admin', 'B', 'admin@b.com', 'h2', 1),
-                    (3, 1, 'John', 'Plus', 'j+1@x.com', 'h3', 1),
+                    (3, 1, 'John', 'Plus', 'j++1@x.com', 'h3', 1),
                     (4, 1, 'Short', 'Name', 'a@x.com', 'h4', 1),
                     (5, 1, 'Long', 'Local', :long_email, 'h5', 1),
                     (6, 2, 'Long', 'Local2', :long_email2, 'h6', 1)
@@ -152,7 +152,7 @@ def test_migration_upgrade_backfill_determinism_and_stdout_report(capsys):
         mapping = dict(rows)
         assert mapping[1] == "admin"
         assert mapping[2] == "admin_2"
-        assert mapping[3] == "j_1"
+        assert mapping[3] == "j__1"
         assert len(mapping[4]) >= 3 and mapping[4].startswith("a_")
         assert len(mapping[5]) == 64
         assert len(mapping[6]) <= 64 and mapping[6] != mapping[5]

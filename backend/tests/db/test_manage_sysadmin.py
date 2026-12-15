@@ -141,3 +141,64 @@ def test_manage_sysadmin_cli_validation_errors(monkeypatch):
         )
         == 2
     )
+
+
+@pytest.mark.asyncio
+async def test_create_username_rejects_squatted_existing_non_sysadmin(
+    upgraded_users_db,
+):
+    """Regression B1: --create-username must NEVER promote a pre-registered squatter."""
+    from backend.scripts.manage_sysadmin import SysAdminConfig, run_manage_sysadmin
+
+    async with upgraded_users_db() as session:
+        aud_role = (
+            await session.execute(select(Role).where(Role.name == "auditor"))
+        ).scalar_one()
+        session.add(
+            User(
+                tenant_id=1,
+                username="sysadmin",
+                password_hash=BcryptPasswordHasher().hash("AttackerPass123"),
+                branch_id=None,
+                is_active=False,
+                roles=[aud_role],
+            )
+        )
+        await session.commit()
+
+    cfg = SysAdminConfig(
+        tenant_id=1,
+        create_username="sysadmin",
+        password="OperatorPass123",
+        branch_id=1,
+    )
+    assert await run_manage_sysadmin(cfg, session_factory=upgraded_users_db) == 4
+
+    async with upgraded_users_db() as session:
+        squatter = (
+            await session.execute(
+                select(User)
+                .options(selectinload(User.roles))
+                .where(User.username == "sysadmin")
+            )
+        ).scalar_one()
+        assert squatter.is_active is False
+        assert [r.name for r in squatter.roles] == ["auditor"]
+
+    # Nonexistent tenant / nonexistent promote target -> exit 4
+    assert (
+        await run_manage_sysadmin(
+            SysAdminConfig(
+                tenant_id=999, create_username="fresh_sys", password="OperatorPass123"
+            ),
+            session_factory=upgraded_users_db,
+        )
+        == 4
+    )
+    assert (
+        await run_manage_sysadmin(
+            SysAdminConfig(tenant_id=1, promote_username="ghost_user"),
+            session_factory=upgraded_users_db,
+        )
+        == 4
+    )

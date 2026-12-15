@@ -613,13 +613,17 @@ async def run_seed(
                     wh_id = matching_stock.id_deposito if matching_stock else 1
                     br_id = matching_stock.id_sucursal if matching_stock else 1
 
+                    auditor_user = next(
+                        (u for u in new_users if u.username == "auditor"),
+                        new_users[0] if new_users else None,
+                    )
                     audit_rec = AuditRecord(
                         tenant_id=1,
                         session_id=ws_id,
                         branch_id=br_id,
                         warehouse_id=wh_id,
                         article_code=art.id_articulo.strip(),
-                        user_id=new_users[0].user_id if new_users else 1,
+                        user_id=auditor_user.user_id if auditor_user else 1,
                         action_type="REMOVAL",
                         affected_amount=affected,
                         audit_quantity=max(
@@ -673,13 +677,17 @@ async def run_seed(
                     wh_id = matching_stock.id_deposito if matching_stock else 1
                     br_id = matching_stock.id_sucursal if matching_stock else 1
 
+                    auditor_user = next(
+                        (u for u in new_users if u.username == "auditor"),
+                        new_users[0] if new_users else None,
+                    )
                     audit_rec = AuditRecord(
                         tenant_id=1,
                         session_id=ws_id,
                         branch_id=br_id,
                         warehouse_id=wh_id,
                         article_code=art.id_articulo.strip(),
-                        user_id=new_users[0].user_id if new_users else 1,
+                        user_id=auditor_user.user_id if auditor_user else 1,
                         action_type=act_type,
                         affected_amount=affected,
                         audit_quantity=(
@@ -792,7 +800,7 @@ async def run_seed(
             print(f"   • Stock rows: {len(stocks)} (Ghost Items: {ghost_count_target})")
             print(f"   • Barcodes: {len(barcodes)}")
             print(f"   • Lots: {len(lotes)} (Expired: {expired_count})")
-            print("   • Roles (db_users): 3")
+            print("   • Roles (db_users): 4")
             active_count = sum(1 for u in new_users if u.is_active)
             inactive_count = sum(1 for u in new_users if not u.is_active)
             print(
