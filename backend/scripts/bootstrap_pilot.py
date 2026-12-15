@@ -216,19 +216,8 @@ async def run_bootstrap(
                 )
             await a_session.commit()
 
-        # 2. Upsert db_users: roles, enterprise, branch, and initial admin user
+        # 2. Upsert db_users: lock enterprise first (REPEATABLE READ), then upsert rows
         async with users_sf() as u_session:
-            role_map: dict[str, Role] = {}
-            for role_name, role_desc in CANONICAL_ROLES:
-                role = (
-                    await u_session.execute(select(Role).where(Role.name == role_name))
-                ).scalar_one_or_none()
-                if not role:
-                    role = Role(name=role_name, description=role_desc)
-                    u_session.add(role)
-                    await u_session.flush()
-                role_map[role_name] = role
-
             enterprise = (
                 await u_session.execute(
                     select(Enterprise)
@@ -243,6 +232,17 @@ async def run_bootstrap(
                     Enterprise(tenant_id=cfg.tenant_id, description=cfg.tenant_name)
                 )
             await u_session.flush()
+
+            role_map: dict[str, Role] = {}
+            for role_name, role_desc in CANONICAL_ROLES:
+                role = (
+                    await u_session.execute(select(Role).where(Role.name == role_name))
+                ).scalar_one_or_none()
+                if not role:
+                    role = Role(name=role_name, description=role_desc)
+                    u_session.add(role)
+                    await u_session.flush()
+                role_map[role_name] = role
 
             branch = (
                 await u_session.execute(

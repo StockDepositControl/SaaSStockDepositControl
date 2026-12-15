@@ -43,7 +43,7 @@
 | `2026-12-15` | `T0` | `claude` | `architect/spec-challenge` | `3` | `Completed (6B / 11I / 6M addressed in v2)` |
 | `2026-12-15` | `V1` | `claude` | `reviewer/adversarial-diff-review` | `3` | `FAIL (3B + I1/I2/I4/I6/I7/I9) — fixed in 851f62a, bf7cb15` |
 | `2026-12-15` | `V2` | `claude` | `reviewer/adversarial-diff-review` | `3` | `FAIL (N1/N2/N3 fixed in edc9e9a; I5 added to ci.yml in 3e5b866)` |
-| `2026-12-15` | `V3` | `claude` | `reviewer/adversarial-diff-review` | `3` | `Deferred (Claude 5-hour quota limit resets 13:20 ART)` |
+| `2026-12-15` | `V3` | `claude` | `reviewer/adversarial-diff-review` | `3` | `PASS on S1-S7/S9; FAIL on B1/B2 (docs) + B3 (live MariaDB CI pending) — B1/B2/O1/O3/O4 fixed locally` |
 | V1 | claude | - | 0762d616-e7bd-4457-b17e-95d76048b5be | - | 2026-12-15 |
 | V2 | claude | - | f6beb551-5c69-4f6f-aa02-7c390a39e74b | - | 2026-12-15 |
 | V3 | claude | - | f749625a-5ba9-4e48-a6d8-4940f71e4ce1 | - | 2026-12-15 |
@@ -55,10 +55,11 @@
 | V1 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
 | V2 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
 | V3 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
+| V3 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
 ## 6. Open Questions & Blockers
 
 - None. Spec approved on 2026-12-15.
 
 ## 7. Next Action
 
-- Re-run Tier 3 adversarial re-verification (`V3`) after Claude quota resets at 13:20 ART (or after GitHub Actions runs the new MariaDB migration job on push) to record final `PASS` and mark `Complete`.
+- Push `feat/system-admin-self-registration-profile` (with explicit user authorization) so GitHub Actions `migrations-smoke` executes the live MariaDB populated backfill + downgrade-guard check (`B3` / `S8`), closing final Tier 3 sign-off.

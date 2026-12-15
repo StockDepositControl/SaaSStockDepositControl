@@ -192,13 +192,14 @@ NEXT_PUBLIC_API_URL=http://localhost:8000 NEXT_PUBLIC_DATA_SOURCE=api npm run de
 
 ## 🔑 Part 3: Seeded Demo Credentials & Baseline Data
 
-The seeder (`backend/scripts/seed.py`) creates **Tenant 1 (`Empresa Principal` / `GlobalMedica Inc.`)** and **Branch 1 (`Sucursal Central`)** with three user accounts. All three use the password **`123456`**:
+The seeder (`backend/scripts/seed.py`) creates **Tenant 1 (`Empresa Principal` / `GlobalMedica Inc.`)** and **Branch 1 (`Sucursal Central`)** with four user accounts. All four authenticate by **username** and use the password **`123456`**:
 
-| Role | Email | Password | Web Access | Mobile App Access | Financial Visibility (`pcio_com_siva`, `monto_valorizado`, `/reports`) |
+| Role | Username | Password | Web Access | Mobile App Access | Financial Visibility (`pcio_com_siva`, `monto_valorizado`, `/reports`) |
 |:---|:---|:---|:---|:---|:---|
-| **Administrador** | `admin@globalmedica.com` | `123456` | Full (`/dashboard`, `/catalog`, `/audit`, `/reports`, `/users`) | **Blocked** (Field-only guard rejects Admin on mobile) | **Visible** (Unmasked purchase costs, valorized KPIs, executive reports) |
-| **Supervisor** | `supervisor@globalmedica.com` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
-| **Auditor** | `auditor@globalmedica.com` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
+| **Administrador de sistema** | `sysadmin` | `123456` | Access Governance (`/users`, `/profile`, `/dashboard`, `/catalog`) — `/audit` & `/reports` restricted | **Blocked** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
+| **Administrador** | `admin` | `123456` | Operational & Financial (`/dashboard`, `/catalog`, `/audit`, `/reports`, `/profile`) — `/users` restricted | **Blocked** (Field-only guard rejects Admin on mobile) | **Visible** (Unmasked purchase costs, valorized KPIs, executive reports) |
+| **Supervisor** | `supervisor` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`, `/profile`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
+| **Auditor** | `auditor` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`, `/profile`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
 
 ---
 
@@ -260,8 +261,8 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Why this matters:** Ensures every request is cryptographically bound to `tenant_id`, `branch_id`, `id_usuario`, and `role`.
 - **Steps:**
   1. Open `/login` in your browser (`http://localhost:8080/login` or `http://localhost:3000/login`).
-  2. Enter invalid credentials (`admin@globalmedica.com` / `wrongpass`) and submit.
-  3. Sign in with `auditor@globalmedica.com` / `123456`.
+  2. Enter invalid credentials (`admin` / `wrongpass`) and submit.
+  3. Sign in with `auditor` / `123456`.
   4. Open Browser DevTools $\rightarrow$ **Application** $\rightarrow$ **Local Storage** (or navigate to `/debug`) and inspect the stored token claims.
 - **Expected Pass Criteria:**
   - Step 2 displays an authentication error banner and stays on `/login`.
@@ -275,11 +276,11 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Objective:** Verify that confidential supplier purchase costs (`pcio_com_siva`) and valorized currency totals (`monto_valorizado_baja`, `monto_valorizado_alta`) are **structurally absent** from both the UI and network JSON responses for `auditor` and `supervisor`, and visible only to `administrador`.
 - **Why this matters:** Warehouse staff and branch supervisors must never see confidential supplier pricing or financial margins.
 - **Steps:**
-  1. While logged in as **`auditor@globalmedica.com`**, open Browser DevTools $\rightarrow$ **Network** tab (filter by `Fetch/XHR`).
+  1. While logged in as **`auditor`**, open Browser DevTools $\rightarrow$ **Network** tab (filter by `Fetch/XHR`).
   2. Navigate to **Dashboard** (`/dashboard`) and inspect the response JSON of `GET /api/v1/stock/kpis`.
   3. Navigate to **Catálogo** (`/catalog`) and inspect both the table columns on screen and the response JSON of `GET /api/v1/articles`.
-  4. Log out, sign in as **`supervisor@globalmedica.com`** (`123456`), and repeat steps 2–3.
-  5. Log out, sign in as **`admin@globalmedica.com`** (`123456`), and repeat steps 2–3.
+  4. Log out, sign in as **`supervisor`** (`123456`), and repeat steps 2–3.
+  5. Log out, sign in as **`admin`** (`123456`), and repeat steps 2–3.
 - **Expected Pass Criteria:**
   - For **`auditor`** and **`supervisor`**:
     - The `/catalog` table does **not** render a unit cost (`Costo s/IVA`) column.
@@ -311,7 +312,7 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Objective:** Verify all three physical audit outcomes (`Sin Acción`, `Alta`, `Baja`), barcode camera modal stability, and active work session recording.
 - **Why this matters:** Physical stock counting is the core operational workflow of the platform.
 - **Steps:**
-  1. Sign in as **`auditor@globalmedica.com`** and navigate to **Auditoría** (`/audit`).
+  1. Sign in as **`auditor`** and navigate to **Auditoría** (`/audit`).
   2. **Camera Scanner Test:** Click the **Escanear Código** camera button to open `BarcodeScannerModal`, then close it immediately, and reopen it.
      - *Note:* On `http://localhost:8080` or `https://`, the browser allows camera access. Verify the modal opens cleanly without freezing or throwing unhandled promise rejections when toggled rapidly.
   3. **Scenario 5A — Exact Match (`Sin Acción`):**
@@ -349,8 +350,8 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Objective:** Verify administrator-only access to `/reports` and exact `Decimal` VAT valuation (`0%` for `Medicamentos` vs `21%` default for `Perfumería`/`Cosmética`/`Accesorios`).
 - **Why this matters:** Argentine pharmacy accounting requires medications to be valued at `0%` VAT while perfumery and retail items carry `21%` VAT.
 - **Steps:**
-  1. While logged in as **`auditor@globalmedica.com`** or **`supervisor@globalmedica.com`**, navigate to `/reports` (or call `GET /api/v1/reports/shrinkage?start_date=2026-10-01&end_date=2026-10-31`).
-  2. Log out and sign in as **`admin@globalmedica.com`** (`123456`). Navigate to **Reportes** (`/reports`).
+  1. While logged in as **`auditor`**, **`supervisor`**, or **`sysadmin`**, navigate to `/reports` (or call `GET /api/v1/reports/shrinkage?start_date=2026-10-01&end_date=2026-10-31`).
+  2. Log out and sign in as **`admin`** (`123456`). Navigate to **Reportes** (`/reports`).
   3. Set the date range covering today (`start_date` to `end_date`) and inspect all three report tabs:
      - **Mermas (`Shrinkage`)**: Check `vat_rate` on `MEDICAMENTOS` items (`0.00`) vs `PERFUMERIA` / `COSMETICA` / `ACCESORIOS` (`0.21`), verifying `total_unit_cost = pcio_com_siva * (1 + vat_rate)` and `total_financial_loss = total_unit_cost * total_quantity`.
      - **Ingresos / Altas (`Goods Received`)**: Verify `capital_inyectado` matches the surplus audits recorded.
@@ -500,7 +501,7 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
 - [ ] Full stack is running (`./scripts/devops/demo.sh start`, or `docker compose --profile with-db --profile demo up -d`) and `./scripts/devops/verify-local-package.sh` shows `All checks passed`.
 - [ ] Browser zoom is set to `110%`–`125%` on `http://localhost:8080/login` for crisp screen-recording readability.
 - [ ] Open a second browser window (or DevTools Network panel) if you want to show live API payload masking to technical stakeholders.
-- [ ] Have the three demo logins ready on a sticky note (`auditor@globalmedica.com`, `supervisor@globalmedica.com`, `admin@globalmedica.com` — password `123456`).
+- [ ] Have the four demo logins ready on a sticky note (`sysadmin`, `auditor`, `supervisor`, `admin` — password `123456`).
 
 ---
 
@@ -513,7 +514,7 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
 ---
 
 ### Act 2: Warehouse Floor Execution — The Auditor Experience (4 Minutes)
-1. **What to show:** Log in at `http://localhost:8080/login` as **`auditor@globalmedica.com`** (`123456`).
+1. **What to show:** Log in at `http://localhost:8080/login` as **`auditor`** (`123456`).
 2. **Step-by-step actions:**
    - **Dashboard (`/dashboard`):** Point out the clean operational progress bar (`Auditados`, `Pendientes`, `Avance %`, `Sin Stock`). Highlight that **no monetary figures or supplier costs** are shown.
    - **Catalog (`/catalog`):** Search for a medication, filter by **Pendientes**, and point out the **FEFO lot expiration badges** (`VENCIDO` in crimson, `PRÓXIMO` in amber, `NORMAL` in emerald). Point out that the unit cost column is completely absent for the auditor.
@@ -526,7 +527,7 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
 ---
 
 ### Act 3: Branch Operations Supervision — The Supervisor Experience (2 Minutes)
-1. **What to show:** Log out and sign in as **`supervisor@globalmedica.com`** (`123456`).
+1. **What to show:** Log out and sign in as **`supervisor`** (`123456`).
 2. **Step-by-step actions:**
    - Show `/dashboard` reflecting the newly updated audit progress and unit discrepancy counters (`Discrepancias Alta`, `Discrepancias Baja`) in real time.
    - Click on `/reports` or `/users` (if visible) or explain that **Executive Financial Reports and User Administration remain strictly locked** to protect commercial confidentiality at the branch floor level.

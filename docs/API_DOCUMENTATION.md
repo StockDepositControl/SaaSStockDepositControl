@@ -110,7 +110,7 @@ The API implements dynamic multi-tenancy using context variables (`contextvars`)
 
 Sensitive financial attributes (such as `pcio_com_siva` — Purchase Cost Without VAT — and valorized discrepancy totals `monto_valorizado_baja` / `monto_valorizado_alta`) are conditionally exposed based on the requesting user's role:
 - **`administrador`**: Full schemas are serialized (`ArticuloAdminOut`, `ArticleStockPositionAdminOut`, `DashboardKPIsResponse`), including `pcio_com_siva` and valorized financial totals.
-- **`supervisor` / `auditor`**: Responses automatically fall back to public schemas (`ArticuloPublicOut`, `ArticleStockPositionPublicOut`, `DashboardKPIsPublicOut`), excluding financial fields at the serializer boundary.
+- **`administrador_sistema` / `supervisor` / `auditor`**: Responses automatically fall back to public schemas (`ArticuloPublicOut`, `ArticleStockPositionPublicOut`, `DashboardKPIsPublicOut`), excluding financial fields at the serializer boundary.
 
 ---
 
@@ -790,7 +790,7 @@ Applies fiscal VAT classification:
 
 Calculates total financial erosion based on unit cost plus VAT.
 
-- **Authentication**: Bearer Token (`administrador_sistema` required)
+- **Authentication**: Bearer Token (`administrador` required)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -841,7 +841,7 @@ Calculates total financial erosion based on unit cost plus VAT.
 Generates the **Goods Received & Injected Capital Report** (Altas / Ingresos de Stock).  
 Consolidates audit additions and calculates injected inventory value.
 
-- **Authentication**: Bearer Token (`administrador_sistema` required)
+- **Authentication**: Bearer Token (`administrador` required)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -885,7 +885,7 @@ Generates the **Daily Inventory Balance & Cost Ledger Report**.
 Consolidates physical and economic movements per day and calculates **Net Patrimonial Variation**:
 $$\Delta \text{Patrimonial} = \text{Total Altas (Valorizadas)} - \text{Total Mermas (Valorizadas)}$$
 
-- **Authentication**: Bearer Token (`administrador_sistema` required)
+- **Authentication**: Bearer Token (`administrador` required)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -968,6 +968,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
   {
     "user_id": 1,
     "tenant_id": 1,
+    "username": "admin",
     "first_name": "Carlos",
     "last_name": "Gómez",
     "email": "admin@farmaciadelsol.com",
@@ -978,6 +979,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
   {
     "user_id": 2,
     "tenant_id": 1,
+    "username": "auditor",
     "first_name": "Lucía",
     "last_name": "Fernández",
     "email": "auditor@farmaciadelsol.com",
@@ -1028,6 +1030,7 @@ curl -X PATCH "http://localhost:8000/api/v1/users/2/status" \
 {
   "user_id": 2,
   "tenant_id": 1,
+  "username": "auditor",
   "first_name": "Lucía",
   "last_name": "Fernández",
   "email": "auditor@farmaciadelsol.com",
@@ -1058,7 +1061,7 @@ curl -X PATCH "http://localhost:8000/api/v1/users/2/status" \
 ---
 
 #### `PUT /api/v1/users/{user_id}/roles`
-Assigns operational roles to a user within the administrator's tenant. Enforces a strict **single-role constraint** (exactly one role from `["administrador", "supervisor", "auditor"]`) and **anti-self-demotion protection** so an administrator cannot strip their own `administrador` role.
+Assigns operational roles to a user within the system administrator's tenant. Enforces a strict **single-role constraint** (exactly one operational role from `["administrador", "supervisor", "auditor"]`) and **singleton `administrador_sistema` protection** — the `administrador_sistema` role cannot be assigned or stripped via HTTP (use the `manage_sysadmin.py` CLI for transfer).
 
 - **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
@@ -1089,6 +1092,7 @@ curl -X PUT "http://localhost:8000/api/v1/users/2/roles" \
 {
   "user_id": 2,
   "tenant_id": 1,
+  "username": "auditor",
   "first_name": "Lucía",
   "last_name": "Fernández",
   "email": "auditor@farmaciadelsol.com",
@@ -1113,10 +1117,10 @@ curl -X PUT "http://localhost:8000/api/v1/users/2/roles" \
     "error_type": "BusinessRuleViolation"
   }
   ```
-- `400 Bad Request` (**Anti-Self-Demotion Protection** — `BusinessRuleViolationException` when `user_id == claims.user_id` and `"administrador"` is not in `roles`):
+- `400 Bad Request` (**Singleton System Admin Protection** — `BusinessRuleViolationException` when attempting to assign `administrador_sistema` via HTTP or strip `administrador_sistema` from the tenant's system administrator):
   ```json
   {
-    "detail": "Administrators cannot remove the administrator role from themselves",
+    "detail": "The 'administrador_sistema' role cannot be modified via HTTP; use the manage_sysadmin CLI",
     "error_type": "BusinessRuleViolation"
   }
   ```

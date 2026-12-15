@@ -158,10 +158,12 @@ jobs:
           # Insert self-registered NULL-profile user and verify downgrade refuses
           docker exec "$MARIADB_CONTAINER" mariadb -u"$DB_USER" -p"$DB_PASSWORD" db_users \
             -e "INSERT INTO users (tenant_id, username, first_name, last_name, email, password_hash, is_active, created_at, updated_at) VALUES (1, 'selfreg', NULL, NULL, NULL, '\$2b\$12\$x', 0, NOW(), NOW());"
-          if alembic -c backend/migrations/alembic_users.ini downgrade c3d4e5f6a7b8; then
+          if downgrade_err=$(alembic -c backend/migrations/alembic_users.ini downgrade c3d4e5f6a7b8 2>&1); then
             echo "::error::downgrade should have refused when NULL profile rows exist"
             exit 1
           fi
+          echo "$downgrade_err"
+          echo "$downgrade_err" | grep -q "Cannot downgrade"
           # Remove NULL row, verify downgrade succeeds and preserves seeded roles, then clean synthetic data
           docker exec "$MARIADB_CONTAINER" mariadb -u"$DB_USER" -p"$DB_PASSWORD" db_users \
             -e "DELETE FROM users WHERE username = 'selfreg';"
