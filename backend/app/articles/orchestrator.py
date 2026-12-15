@@ -61,7 +61,12 @@ class ArticleCatalogOrchestrator:
             )
             return {}
 
-        user_names = {u.user_id: f"{u.first_name} {u.last_name}".strip() for u in users}
+        user_names = {
+            u.user_id: (
+                f"{u.first_name or ''} {u.last_name or ''}".strip() or u.username
+            )
+            for u in users
+        }
         return {
             code: user_names[user_id]
             for code, user_id in auditor_ids.items()

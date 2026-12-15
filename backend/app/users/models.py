@@ -5,9 +5,29 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,64}$")
+
+
+def normalize_username(value: str) -> str:
+    cleaned = value.strip().lower()
+    if not _USERNAME_RE.match(cleaned):
+        raise ValueError(
+            "Username must be 3-64 characters using lowercase letters, digits, "
+            "'.', '_' or '-'"
+        )
+    return cleaned
+
+
+def validate_bcrypt_password(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("Password must not exceed 72 UTF-8 bytes")
+    return value
 
 
 class UserRole(str, Enum):
+    ADMINISTRADOR_SISTEMA = "administrador_sistema"
     ADMINISTRADOR = "administrador"
     SUPERVISOR = "supervisor"
     AUDITOR = "auditor"
@@ -25,9 +45,10 @@ class LoginCredentials(BaseModel):
 
 class UserBase(BaseModel):
     tenant_id: int
-    first_name: str
-    last_name: str
-    email: str
+    username: str = ""
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: Optional[str] = None
     branch_id: Optional[int] = None
     is_active: bool = True
     roles: List[UserRole] = []
@@ -89,9 +110,10 @@ class UserCreateRequest(BaseModel):
 class UserResponse(BaseModel):
     user_id: int
     tenant_id: int
-    first_name: str
-    last_name: str
-    email: str
+    username: str = ""
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: Optional[str] = None
     branch_id: Optional[int] = None
     is_active: bool
     roles: List[UserRole]
