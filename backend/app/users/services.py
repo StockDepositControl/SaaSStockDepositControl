@@ -155,6 +155,65 @@ class AuthService:
             raise EntityNotFoundException("User not found")
         return user
 
+    async def get_profile(self, tenant_id: int, user_id: int) -> User:
+        """Reloads active user profile from db_users; rejects inactive accounts."""
+        user = await self.user_repository.get_by_id(
+            tenant_id=tenant_id, user_id=user_id, include_inactive=True
+        )
+        if not user:
+            raise EntityNotFoundException("User not found")
+        if not user.is_active:
+            raise AuthorizationException("User account is inactive")
+        return user
+
+    async def update_profile_credentials(
+        self,
+        tenant_id: int,
+        user_id: int,
+        current_password: str,
+        new_username: Optional[str] = None,
+        new_password: Optional[str] = None,
+    ) -> tuple[User, AuthToken]:
+        """Verifies current_password, updates username/password, and mints fresh JWT."""
+        user = await self.get_profile(tenant_id=tenant_id, user_id=user_id)
+
+        stored_hash = await self.user_repository.get_password_hash_by_id(
+            tenant_id=tenant_id, user_id=user_id
+        )
+        if not stored_hash or not self.password_hasher.verify(
+            current_password, stored_hash
+        ):
+            raise BusinessRuleViolationException("Invalid current password")
+
+        target_username: Optional[str] = None
+        if new_username is not None:
+            normalized = normalize_username(new_username)
+            if normalized != user.username:
+                if await self.user_repository.exists_by_username_globally(
+                    normalized, exclude_user_id=user.user_id
+                ):
+                    raise ConflictException("Username already exists")
+                target_username = normalized
+
+        target_hash: Optional[str] = (
+            self.password_hasher.hash(new_password)
+            if new_password is not None
+            else None
+        )
+
+        if target_username is not None or target_hash is not None:
+            updated = await self.user_repository.update_credentials(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                username=target_username,
+                password_hash=target_hash,
+            )
+        else:
+            updated = user
+
+        token = self._issue_token(updated)
+        return updated, token
+
 
 class UserService:
     """

@@ -161,3 +161,51 @@ class UserResponse(BaseModel):
     roles: List[UserRole]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserProfileResponse(UserResponse):
+    pass
+
+
+class ProfileCredentialsUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(..., min_length=1, max_length=128)
+    username: Optional[str] = Field(default=None, min_length=3, max_length=64)
+    new_password: Optional[str] = Field(default=None)
+    confirm_new_password: Optional[str] = Field(default=None)
+
+    @field_validator("username")
+    @classmethod
+    def _normalize_optional_username(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return normalize_username(value)
+
+    @field_validator("new_password")
+    @classmethod
+    def _validate_optional_password(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return validate_bcrypt_password(value)
+
+    @model_validator(mode="after")
+    def _validate_credential_fields(self) -> "ProfileCredentialsUpdateRequest":
+        if self.username is None and self.new_password is None:
+            raise ValueError("At least one of username or new_password is required")
+        if self.new_password is not None:
+            if self.confirm_new_password is None:
+                raise ValueError(
+                    "confirm_new_password is required when updating password"
+                )
+            if self.new_password != self.confirm_new_password:
+                raise ValueError("New passwords do not match")
+        elif self.confirm_new_password is not None:
+            raise ValueError("confirm_new_password cannot be set without new_password")
+        return self
+
+
+class ProfileCredentialsUpdateResponse(BaseModel):
+    profile: UserProfileResponse
+    access_token: str
+    token_type: str = "bearer"

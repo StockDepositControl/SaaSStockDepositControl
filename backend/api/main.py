@@ -24,6 +24,7 @@ from backend.api.v1.auth import router as auth_router
 from backend.api.v1.branches import router as branches_router
 from backend.api.v1.enterprises import router as enterprises_router
 from backend.api.v1.health import router as health_router
+from backend.api.v1.profile import router as profile_router
 from backend.api.v1.reports import router as reports_router
 from backend.api.v1.stock import router as stock_router
 from backend.api.v1.users import router as users_router
@@ -95,6 +96,7 @@ def _build_v1_router() -> APIRouter:
     v1_router = APIRouter(prefix="/api/v1")
     v1_router.include_router(health_router, tags=["Health"])
     v1_router.include_router(auth_router, prefix="/auth", tags=["Auth"])
+    v1_router.include_router(profile_router, prefix="/profile", tags=["Profile"])
     v1_router.include_router(articles_router, prefix="/articles", tags=["Articles"])
     v1_router.include_router(stock_router, prefix="/stock", tags=["Stock & Audit"])
     v1_router.include_router(
