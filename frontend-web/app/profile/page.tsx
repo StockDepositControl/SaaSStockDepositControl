@@ -23,7 +23,7 @@ function formatRoleLabel(role: UserRole | null | undefined): string {
 export default function ProfilePage() {
   const { currentUser, currentRole, client } = useDataClient();
   const [profile, setProfile] = useState<MockUser | null>(currentUser);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(Boolean(client.getProfile));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -36,8 +36,6 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!client.getProfile) {
-      setProfile(currentUser);
-      setLoading(false);
       return;
     }
 

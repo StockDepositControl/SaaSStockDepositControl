@@ -11,6 +11,7 @@ export interface CreateUserModalProps {
 }
 
 export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalProps) {
+  const [username, setUsername] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -22,6 +23,7 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
   if (!isOpen) return null;
 
   const resetForm = () => {
+    setUsername("");
     setFirstName("");
     setLastName("");
     setEmail("");
@@ -39,8 +41,8 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
     e.preventDefault();
     setError(null);
 
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      setError("Complete nombre, apellido y correo electrónico.");
+    if (username.trim().length < 3) {
+      setError("El nombre de usuario debe tener al menos 3 caracteres.");
       return;
     }
     if (password.length < 8) {
@@ -51,9 +53,10 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
     setIsSubmitting(true);
     try {
       await onCreate({
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        email: email.trim().toLowerCase(),
+        username: username.trim().toLowerCase(),
+        ...(firstName.trim() ? { first_name: firstName.trim() } : {}),
+        ...(lastName.trim() ? { last_name: lastName.trim() } : {}),
+        ...(email.trim() ? { email: email.trim().toLowerCase() } : {}),
         password,
         role,
       });
@@ -103,28 +106,50 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
             </div>
           )}
 
+          <div>
+            <label
+              htmlFor="create-user-username"
+              className="block text-xs font-semibold text-slate-600 mb-1"
+            >
+              Nombre de usuario
+            </label>
+            <input
+              id="create-user-username"
+              type="text"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="ej. lgomez"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1a56db]"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="create-user-first-name" className="block text-xs font-semibold text-slate-600 mb-1">
-                Nombre
+              <label
+                htmlFor="create-user-first-name"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
+                Nombre (opcional)
               </label>
               <input
                 id="create-user-first-name"
                 type="text"
-                required
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1a56db]"
               />
             </div>
             <div>
-              <label htmlFor="create-user-last-name" className="block text-xs font-semibold text-slate-600 mb-1">
-                Apellido
+              <label
+                htmlFor="create-user-last-name"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
+                Apellido (opcional)
               </label>
               <input
                 id="create-user-last-name"
                 type="text"
-                required
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1a56db]"
@@ -133,13 +158,15 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
           </div>
 
           <div>
-            <label htmlFor="create-user-email" className="block text-xs font-semibold text-slate-600 mb-1">
-              Correo electrónico
+            <label
+              htmlFor="create-user-email"
+              className="block text-xs font-semibold text-slate-600 mb-1"
+            >
+              Correo electrónico (opcional)
             </label>
             <input
               id="create-user-email"
               type="email"
-              required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1a56db]"
@@ -147,7 +174,10 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
           </div>
 
           <div>
-            <label htmlFor="create-user-password" className="block text-xs font-semibold text-slate-600 mb-1">
+            <label
+              htmlFor="create-user-password"
+              className="block text-xs font-semibold text-slate-600 mb-1"
+            >
               Contraseña (mínimo 8 caracteres)
             </label>
             <input
@@ -161,7 +191,10 @@ export function CreateUserModal({ isOpen, onClose, onCreate }: CreateUserModalPr
           </div>
 
           <div>
-            <label htmlFor="create-user-role" className="block text-xs font-semibold text-slate-600 mb-1">
+            <label
+              htmlFor="create-user-role"
+              className="block text-xs font-semibold text-slate-600 mb-1"
+            >
               Rol
             </label>
             <select
