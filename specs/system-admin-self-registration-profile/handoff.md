@@ -2,7 +2,7 @@
 
 - **Spec:** `specs/system-admin-self-registration-profile/spec.md`
 - **Tasks:** `specs/system-admin-self-registration-profile/tasks.md`
-- **Current Phase:** `In Progress (Antigravity)`
+- **Current Phase:** `Verify (Antigravity + Cross-Vendor Claude Review)`
 - **Engram Topic Key:** `spec/system-admin-self-registration-profile/decisions`
 
 ---
@@ -11,8 +11,8 @@
 
 - **Spec Status:** `Approved`
 - **Last Updated By:** `Antigravity`
-- **Completed Tasks:** `None`
-- **Pending Tasks:** `T1, T2, T3, T4, T5, T6, T7, T8, T9, T10`
+- **Completed Tasks:** `T1, T2, T3, T4, T5, T6, T7, T8, T9, T10`
+- **Pending Tasks:** `Tier 3 Adversarial Diff Review`
 
 ## 2. Spec-Challenge Notes (Tier 3 Cross-Vendor Review Before Human Approval)
 
@@ -32,9 +32,9 @@
 
 | Date | Actor | Decision | Rationale / Tradeoff | Engram / ADR Ref |
 |---|---|---|---|---|
-| `2026-12-15` | `Human + Antigravity` | Introduce 4th exclusive role `administrador_sistema` (max 1 per tenant, `FOR UPDATE` lock) for user/role/branch management while keeping `administrador`, `supervisor`, `auditor` for operations and financial reports. | Enforces strict separation between IAM/access governance and operational/financial reporting (`pcio_com_siva`, `monto_valorizado`). | `Pending ADR-0005` |
-| `2026-12-15` | `Human + Antigravity` | Add globally unique lowercase `username` column to `db_users.users` (backfilled deterministically from `email` local-parts) and make `email`, `first_name`, `last_name` nullable. | Enables simple username+password registration/login without breaking legacy user rows or audit traceability. | `Pending ADR-0005` |
-| `2026-12-15` | `Human + Antigravity` | Public self-registration creates an inactive `auditor` (`is_active=false`, `branch_id=null`) pending branch assignment and activation by `administrador_sistema`. | Prevents unauthorized floor access or silent branch-1 fallback before the System Administrator verifies the user and assigns their branch. | `Pending ADR-0005` |
+| `2026-12-15` | `Human + Antigravity` | Introduce 4th exclusive role `administrador_sistema` (max 1 per tenant, `FOR UPDATE` lock) for user/role/branch management while keeping `administrador`, `supervisor`, `auditor` for operations and financial reports. | Enforces strict separation between IAM/access governance and operational/financial reporting (`pcio_com_siva`, `monto_valorizado`). | `docs/adr/0005-system-admin-username-auth-and-profile.md` |
+| `2026-12-15` | `Human + Antigravity` | Add globally unique lowercase `username` column to `db_users.users` (backfilled deterministically from `email` local-parts) and make `email`, `first_name`, `last_name` nullable. | Enables simple username+password registration/login without breaking legacy user rows or audit traceability. | `docs/adr/0005-system-admin-username-auth-and-profile.md` |
+| `2026-12-15` | `Human + Antigravity` | Public self-registration creates an inactive `auditor` (`is_active=false`, `branch_id=null`) pending branch assignment and activation by `administrador_sistema`. | Prevents unauthorized floor access or silent branch-1 fallback before the System Administrator verifies the user and assigns their branch. | `docs/adr/0005-system-admin-username-auth-and-profile.md` |
 
 ## 4. Delegation Sessions
 
