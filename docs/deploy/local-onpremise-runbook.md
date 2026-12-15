@@ -193,7 +193,27 @@ docker compose exec -e PILOT_ADMIN_PASSWORD backend \
 ```
 
 - Re-running the command is idempotent (`exit 0`).
-- Once logged in as `administrador`, create `supervisor` and `auditor` accounts from **Gestión de Personal → Nuevo Usuario** (`POST /api/v1/users`).
+- **Upgrading an existing install to exclusive `administrador_sistema` + `username` login:**
+  1. Take a pre-upgrade backup of `db_users` (`mysqldump`) before applying Alembic revision `d4e5f6a7b8c9` (the migration prints a `user_id | email | username` mapping to stdout).
+  2. Provision or promote the sole **Administrador de sistema** for the tenant (idempotent; required because `administrador` no longer accesses `/users`):
+     ```bash
+     export SYSADMIN_PASSWORD="<strong-password-at-least-8-chars>"
+     docker compose exec -e SYSADMIN_PASSWORD backend \
+       python -m backend.scripts.manage_sysadmin \
+         --tenant-id <ERP_ID_EMPRESA> \
+         --create-username sysadmin \
+         --password-env SYSADMIN_PASSWORD \
+         --branch-id <ERP_ID_SUCURSAL>
+     ```
+     To transfer the role to another existing user later:
+     ```bash
+     docker compose exec backend \
+       python -m backend.scripts.manage_sysadmin \
+         --tenant-id <ERP_ID_EMPRESA> \
+         --promote-username <new_username> \
+         --transfer-demote-to administrador
+     ```
+- Once logged in as `administrador_sistema`, enable self-registered `auditor` accounts, assign them to their branch, and manage roles from **Gestión Usuarios** (`/users`).
 
 ---
 
