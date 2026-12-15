@@ -3,6 +3,7 @@ from typing import List
 from backend.api.dependencies.auth import RoleChecker, extract_tenant_id
 from backend.api.dependencies.services import get_user_service
 from backend.app.users.models import (
+    UserBranchUpdate,
     UserCreateRequest,
     UserResponse,
     UserRoleAssignment,
@@ -13,8 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 router = APIRouter()
 
-# Strictly enforce Role-Based Access Control: Administrators only
-require_admin = RoleChecker(allowed_roles=["administrador"])
+# Strictly enforce Role-Based Access Control: exclusive System Administrator only
+require_sysadmin = RoleChecker(allowed_roles=["administrador_sistema"])
 
 
 @router.get(
@@ -22,16 +23,12 @@ require_admin = RoleChecker(allowed_roles=["administrador"])
     response_model=List[UserResponse],
     status_code=status.HTTP_200_OK,
     summary="List Organization Users",
-    description=(
-        "Retrieves all users belonging to the administrator's tenant, with optional "
-        "inclusion of inactive accounts."
-    ),
 )
 async def list_users(
     include_inactive: bool = Query(
         default=True, description="Whether to include inactive users"
     ),
-    claims: dict = Depends(require_admin),
+    claims: dict = Depends(require_sysadmin),
     user_service: UserService = Depends(get_user_service),
 ) -> List[UserResponse]:
     tenant_id = extract_tenant_id(claims)
@@ -46,14 +43,10 @@ async def list_users(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create Organization User",
-    description=(
-        "Creates a new active user scoped to the administrator's tenant with a "
-        "single assigned role. Enforces global email uniqueness."
-    ),
 )
 async def create_user(
     payload: UserCreateRequest,
-    claims: dict = Depends(require_admin),
+    claims: dict = Depends(require_sysadmin),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
     tenant_id = extract_tenant_id(claims)
@@ -67,6 +60,7 @@ async def create_user(
         )
     user = await user_service.create_user(
         tenant_id=tenant_id,
+        username=payload.username,
         first_name=payload.first_name,
         last_name=payload.last_name,
         email=payload.email,
@@ -82,14 +76,11 @@ async def create_user(
     response_model=UserResponse,
     status_code=status.HTTP_200_OK,
     summary="Toggle User Active Status",
-    description=(
-        "Activates or deactivates a user. Prevents administrator self-deactivation."
-    ),
 )
 async def update_user_status(
     user_id: int,
     payload: UserStatusUpdate,
-    claims: dict = Depends(require_admin),
+    claims: dict = Depends(require_sysadmin),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
     tenant_id = extract_tenant_id(claims)
@@ -103,20 +94,37 @@ async def update_user_status(
     return UserResponse.model_validate(user)
 
 
+@router.patch(
+    "/{user_id}/branch",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Assign User Branch",
+)
+async def update_user_branch(
+    user_id: int,
+    payload: UserBranchUpdate,
+    claims: dict = Depends(require_sysadmin),
+    user_service: UserService = Depends(get_user_service),
+) -> UserResponse:
+    tenant_id = extract_tenant_id(claims)
+    user = await user_service.update_branch(
+        tenant_id=tenant_id,
+        target_user_id=user_id,
+        branch_id=payload.branch_id,
+    )
+    return UserResponse.model_validate(user)
+
+
 @router.put(
     "/{user_id}/roles",
     response_model=UserResponse,
     status_code=status.HTTP_200_OK,
     summary="Assign User Roles",
-    description=(
-        "Assigns operational roles to a user. Enforces single-role constraint and "
-        "prevents administrator self-demotion."
-    ),
 )
 async def assign_user_roles(
     user_id: int,
     payload: UserRoleAssignment,
-    claims: dict = Depends(require_admin),
+    claims: dict = Depends(require_sysadmin),
     user_service: UserService = Depends(get_user_service),
 ) -> UserResponse:
     tenant_id = extract_tenant_id(claims)

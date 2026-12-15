@@ -25,6 +25,7 @@ export default function DashboardPage() {
   const { kpis } = useKPIs();
   const { auditLogs } = useAuditLogs();
   const isAdmin = currentRole === UserRole.ADMINISTRADOR;
+  const isSysAdmin = currentRole === UserRole.ADMINISTRADOR_SISTEMA;
   const adminKPIs = isAdmin && isAdminKPIs(kpis) ? kpis : null;
 
   // Critical warehouse alerts: sourced directly from backend DB aggregation
@@ -300,21 +301,39 @@ export default function DashboardPage() {
                 </div>
               </Link>
 
-              <Link
-                href="/audit"
-                className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:-translate-y-1 hover:shadow-md hover:bg-slate-50 hover:border-[#1a56db]/30 transition-all duration-200 relative group"
-              >
-                <ClipboardList className="w-8 h-8 text-slate-600 mb-4" strokeWidth={1.5} />
-                <h3 className="text-lg font-bold text-slate-900 mb-2 group-hover:text-[#1a56db] transition">
-                  Auditar Artículo
-                </h3>
-                <p className="text-sm text-slate-500 leading-relaxed pr-6">
-                  Escanear o buscar un artículo para contar unidades y registrar el stock físico.
-                </p>
-                <div className="absolute bottom-6 right-6 text-slate-400 group-hover:text-[#1a56db] group-hover:translate-x-1 transition-all">
-                  <ArrowRight className="w-5 h-5" />
-                </div>
-              </Link>
+              {isSysAdmin ? (
+                <Link
+                  href="/users"
+                  className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:-translate-y-1 hover:shadow-md hover:bg-slate-50 hover:border-[#1a56db]/30 transition-all duration-200 relative group"
+                >
+                  <ClipboardList className="w-8 h-8 text-indigo-600 mb-4" strokeWidth={1.5} />
+                  <h3 className="text-lg font-bold text-slate-900 mb-2 group-hover:text-[#1a56db] transition">
+                    Gestión de Usuarios
+                  </h3>
+                  <p className="text-sm text-slate-500 leading-relaxed pr-6">
+                    Habilitar cuentas pendientes, asignar sucursales y administrar roles del sistema.
+                  </p>
+                  <div className="absolute bottom-6 right-6 text-slate-400 group-hover:text-[#1a56db] group-hover:translate-x-1 transition-all">
+                    <ArrowRight className="w-5 h-5" />
+                  </div>
+                </Link>
+              ) : (
+                <Link
+                  href="/audit"
+                  className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hover:-translate-y-1 hover:shadow-md hover:bg-slate-50 hover:border-[#1a56db]/30 transition-all duration-200 relative group"
+                >
+                  <ClipboardList className="w-8 h-8 text-slate-600 mb-4" strokeWidth={1.5} />
+                  <h3 className="text-lg font-bold text-slate-900 mb-2 group-hover:text-[#1a56db] transition">
+                    Auditar Artículo
+                  </h3>
+                  <p className="text-sm text-slate-500 leading-relaxed pr-6">
+                    Escanear o buscar un artículo para contar unidades y registrar el stock físico.
+                  </p>
+                  <div className="absolute bottom-6 right-6 text-slate-400 group-hover:text-[#1a56db] group-hover:translate-x-1 transition-all">
+                    <ArrowRight className="w-5 h-5" />
+                  </div>
+                </Link>
+              )}
             </div>
           )}
         </div>

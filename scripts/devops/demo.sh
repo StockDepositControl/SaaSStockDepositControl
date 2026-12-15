@@ -358,9 +358,10 @@ print_cheat_sheet() {
  Barcode sheet : ${PROJECT_ROOT}/docs/demo/barcodes.html  (docs/demo/barcodes.html)
 
  Demo logins (password 123456) — quick-login buttons on /login:
-   Auditor        auditor@globalmedica.com
-   Supervisor     supervisor@globalmedica.com
-   Administrador  admin@globalmedica.com
+   Auditor            auditor
+   Supervisor         supervisor
+   Administrador      admin
+   Admin de sistema   sysadmin
 
  Hero SKUs (EAN-13)       Theoretical stock   Suggested action
    DEMO-001 7790001000019        20            Baja 17 (count 3) + FEFO lots

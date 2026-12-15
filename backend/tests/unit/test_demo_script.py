@@ -429,8 +429,8 @@ def test_start_prints_cheat_sheet(sandbox):
     out = result.stdout
     assert "http://localhost:8080" in out
     assert "docs/demo/barcodes.html" in out
-    for email in ("auditor@", "supervisor@", "admin@"):
-        assert f"{email}globalmedica.com" in out
+    for username in ("auditor", "supervisor", "admin", "sysadmin"):
+        assert username in out
     assert "123456" in out
     for sku, code in zip(
         ("DEMO-001", "DEMO-002", "DEMO-003", "DEMO-004"), HERO_CODES, strict=True

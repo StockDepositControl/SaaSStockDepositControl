@@ -2,10 +2,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 from backend.api.dependencies.auth import get_current_user_claims
-from backend.api.dependencies.services import get_branch_service
+from backend.api.dependencies.services import get_branch_service, get_user_service
 from backend.api.main import app
 from backend.app.branches.models import Branch
 from backend.app.branches.services import BranchService
+from backend.app.users.services import UserService
 from fastapi import status
 from fastapi.testclient import TestClient
 
@@ -110,13 +111,16 @@ def test_branches_cross_tenant_returns_403(client, mock_branch_service):
 
 def test_branches_own_tenant_crud_succeeds(client, mock_branch_service):
     app.dependency_overrides[get_current_user_claims] = lambda: {
-        "sub": "admin@tenant1.com",
-        "role": "administrador",
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
         "tenant_id": 1,
         "branch_id": 1,
         "id_usuario": 1,
     }
+    mock_user_svc = AsyncMock(spec=UserService)
+    mock_user_svc.count_active_branch_operators.return_value = 0
     app.dependency_overrides[get_branch_service] = lambda: mock_branch_service
+    app.dependency_overrides[get_user_service] = lambda: mock_user_svc
     branch = Branch(id_branch=1, tenant_id=1, description="Sucursal Centro")
     mock_branch_service.get_branch.return_value = branch
     mock_branch_service.list_branches_by_tenant.return_value = [branch]

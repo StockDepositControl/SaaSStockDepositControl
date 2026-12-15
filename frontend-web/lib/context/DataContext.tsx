@@ -14,7 +14,7 @@ export interface DataContextValue {
   users: MockUser[];
   setRole: (role: UserRole) => void;
   switchUser: (userId: string) => void;
-  login: (email: string, password?: string) => Promise<MockUser>;
+  login: (username: string, password?: string) => Promise<MockUser>;
   logout: () => void;
   isLoading?: boolean;
   error?: string | null;

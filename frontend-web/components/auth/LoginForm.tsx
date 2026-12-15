@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDataClient } from "@/lib/hooks/useDataClient";
 import { ClipboardCheck, Eye, EyeOff, AlertCircle } from "lucide-react";
 
 export interface DemoAccount {
   label: string;
-  email: string;
+  username: string;
   password: string;
 }
 
@@ -19,18 +20,18 @@ interface LoginFormProps {
 export function LoginForm({ demoAccounts }: LoginFormProps) {
   const router = useRouter();
   const { login } = useDataClient();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const authenticate = async (loginEmail: string, loginPassword: string) => {
+  const authenticate = async (loginUsername: string, loginPassword: string) => {
     setError(null);
     setIsLoading(true);
 
     try {
-      await login(loginEmail, loginPassword);
+      await login(loginUsername.trim(), loginPassword);
       router.push("/dashboard");
     } catch (err: unknown) {
       if (err instanceof Error) {
@@ -45,7 +46,7 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void authenticate(email, password);
+    void authenticate(username, password);
   };
 
   return (
@@ -81,16 +82,17 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
 
               <div className="space-y-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="login-email" className="block text-sm font-medium text-slate-900">
-                    Correo electrónico
+                  <label htmlFor="login-username" className="block text-sm font-medium text-slate-900">
+                    Nombre de usuario
                   </label>
                   <input
-                    id="login-email"
-                    type="email"
+                    id="login-username"
+                    type="text"
+                    autoComplete="username"
                     required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="tu@globalmedica.com"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="tu_usuario"
                     className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1a56db] focus:ring-1 focus:ring-[#1a56db] transition-all"
                   />
                 </div>
@@ -103,6 +105,7 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
                     <input
                       id="login-password"
                       type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -143,14 +146,14 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500 text-center mb-3">
                   Acceso rápido (demo)
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {demoAccounts.map((account) => (
                     <button
-                      key={account.email}
+                      key={account.username}
                       type="button"
                       disabled={isLoading}
-                      onClick={() => void authenticate(account.email, account.password)}
-                      className="py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:border-[#1a56db] hover:text-[#1a56db] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                      onClick={() => void authenticate(account.username, account.password)}
+                      className="px-3 py-2 rounded-lg border border-slate-200 text-sm sm:text-xs font-medium text-slate-700 hover:border-[#1a56db] hover:text-[#1a56db] transition-all disabled:opacity-70 disabled:cursor-not-allowed text-center"
                     >
                       {account.label}
                     </button>
@@ -161,9 +164,18 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
           </div>
 
           {/* Footer Area */}
-          <div className="bg-slate-50 border-t border-slate-100 p-6 text-center">
-            <p className="text-sm text-slate-500">
-              El acceso está restringido por rol. Contacte a su administrador si no puede iniciar sesión.
+          <div className="bg-slate-50 border-t border-slate-100 p-6 text-center space-y-2">
+            <p className="text-sm text-slate-600">
+              ¿No tenés cuenta?{" "}
+              <Link
+                href="/register"
+                className="font-semibold text-[#1a56db] hover:underline"
+              >
+                Registrarse
+              </Link>
+            </p>
+            <p className="text-xs text-slate-500">
+              El acceso está restringido por rol. Contacte al Administrador de sistema si no puede iniciar sesión.
             </p>
           </div>
         </div>
@@ -171,4 +183,3 @@ export function LoginForm({ demoAccounts }: LoginFormProps) {
     </div>
   );
 }
-

@@ -5,6 +5,8 @@ from backend.app.exceptions import (
     DomainException,
     EntityNotFoundException,
     NoActiveWorkSessionError,
+    ServiceUnavailableException,
+    TooManyRequestsException,
 )
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -59,6 +61,24 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=400,
             content={"detail": exc.message, "error_type": "BusinessRuleViolation"},
+        )
+
+    @app.exception_handler(TooManyRequestsException)
+    async def too_many_requests_handler(
+        request: Request, exc: TooManyRequestsException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": exc.message, "error_type": "TooManyRequests"},
+        )
+
+    @app.exception_handler(ServiceUnavailableException)
+    async def service_unavailable_handler(
+        request: Request, exc: ServiceUnavailableException
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": exc.message, "error_type": "ServiceUnavailable"},
         )
 
     @app.exception_handler(DomainException)

@@ -97,8 +97,18 @@ export function ApiDataProvider({ children }: ApiDataProviderProps) {
       createUser: (input) => client.createUser(input),
       updateUserStatus: (userId, isActive) => client.updateUserStatus(userId, isActive),
       updateUserRole: (userId, role) => client.updateUserRole(userId, role),
+      updateUserBranch: (userId, branchId) => client.updateUserBranch(userId, branchId),
+      getBranches: (tenantId) => client.getBranches(tenantId),
+      getProfile: () => client.getProfile(),
+      updateProfileCredentials: async (input) => {
+        const updated = await client.updateProfileCredentials(input);
+        setCurrentUser(updated);
+        setCurrentRole(updated.role);
+        return updated;
+      },
+      register: (input) => client.register(input),
       getCurrentUser: () => client.getCurrentUser(),
-      login: (email, password) => client.login(email, password),
+      login: (username, password) => client.login(username, password),
       switchUser: (id) => client.switchUser(id),
       logout: () => client.logout(),
       resetData: () => client.resetData(),

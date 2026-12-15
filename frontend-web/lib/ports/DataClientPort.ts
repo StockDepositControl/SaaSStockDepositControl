@@ -8,6 +8,10 @@ import {
   DashboardKPIsAdmin,
   MockUser,
   CreateUserInput,
+  RegisterUserInput,
+  RegisterUserResult,
+  UpdateProfileCredentialsInput,
+  Branch,
   ArticleCatalogQuery,
   PaginatedArticlesResult,
   ArticleFamily,
@@ -101,6 +105,30 @@ export interface DataClientPort {
    */
   updateUserRole(userId: string | number, role: UserRole): Promise<MockUser>;
 
+  /**
+   * Assigns or updates a user's branch.
+   */
+  updateUserBranch?(userId: string | number, branchId: number | null): Promise<MockUser>;
+
+  /**
+   * Lists branches belonging to a tenant.
+   */
+  getBranches?(tenantId: number): Promise<Branch[]>;
+
+  /**
+   * Retrieves the authenticated user's fresh profile from the backend.
+   */
+  getProfile?(): Promise<MockUser>;
+
+  /**
+   * Updates the authenticated user's own login credentials and refreshes session JWT.
+   */
+  updateProfileCredentials?(input: UpdateProfileCredentialsInput): Promise<MockUser>;
+
+  /**
+   * Public self-registration creating an inactive auditor awaiting approval.
+   */
+  register?(input: RegisterUserInput): Promise<RegisterUserResult>;
 
   /**
    * Gets current authenticated mock user.
@@ -108,9 +136,9 @@ export interface DataClientPort {
   getCurrentUser(): Promise<MockUser | null>;
 
   /**
-   * Authenticates with email and password, updating current user & role.
+   * Authenticates with username and password, updating current user & role.
    */
-  login(email: string, password?: string): Promise<MockUser>;
+  login(username: string, password?: string): Promise<MockUser>;
 
   /**
    * Quick-switches current user by ID.

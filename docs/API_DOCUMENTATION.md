@@ -70,16 +70,18 @@ The system enforces strict Role-Based Access Control (RBAC):
 
 | Role | Identifier | Permitted Operations |
 | :--- | :--- | :--- |
-| **Administrador** | `administrador` | **Full access**: Financial queries, executive reports (`/reports/*`), tenant user administration (`/users/*`), valorized dashboard KPIs (`/stock/kpis`), unmasked purchase prices (`pcio_com_siva`), enterprise/branch CRUD, stock adjustments. |
-| **Supervisor** | `supervisor` | **Supervisory access**: Physical counts, stock adjustments, operational dashboard KPIs (`/stock/kpis` with financial fields masked), catalog browsing with financial fields masked, branch stock visibility. |
-| **Auditor** | `auditor` | **Field operator**: Physical count capture, batch offline synchronization, operational dashboard KPIs (`/stock/kpis` with financial fields masked), catalog lookup with financial fields masked. |
-| **Public / Anonymous** | *None* | Health checks (`/health`, `/api/v1/health`), and user authentication (`/api/v1/auth/login`). |
+| **Administrador de sistema** | `administrador_sistema` | **Exclusive IAM & Branch Governance (singleton, max 1 per tenant)**: Tenant user administration (`/users/*`), branch assignment (`PATCH /users/{id}/branch`), role assignment (`administrador`/`supervisor`/`auditor`), branch mutations (`/branches/*`), read-only catalog/stock KPIs with financial fields masked, and self-service profile (`/profile`). Blocked (`403`) from `/reports/*` and audit writes. |
+| **Administrador** | `administrador` | **Financial & Executive Reporting**: Executive financial reports (`/reports/*`), valorized dashboard KPIs (`/stock/kpis`), unmasked purchase prices (`pcio_com_siva`), read-only enterprise/branch lookups, and self-service profile (`/profile`). Blocked (`403`) from `/users/*` and audit writes. |
+| **Supervisor** | `supervisor` | **Supervisory Field Operations**: Physical counts, stock adjustments (`branch_id` required), operational dashboard KPIs (`/stock/kpis` with financial fields masked), catalog browsing with financial fields masked, and self-service profile (`/profile`). |
+| **Auditor** | `auditor` | **Field Operator**: Physical count capture, batch offline synchronization (`branch_id` required), operational dashboard KPIs and catalog lookup with financial fields masked, and self-service profile (`/profile`). |
+| **Public / Anonymous** | *None* | Health checks (`/health`, `/api/v1/health`), username login (`/api/v1/auth/login`), and simple self-registration (`/api/v1/auth/register`). |
 
 ### JWT Token Claims Structure
-Tokens emitted by `/api/v1/auth/login` include the following claims:
+Tokens emitted by `/api/v1/auth/login` and refreshed by `/api/v1/profile/credentials` include the following claims:
 ```json
 {
-  "sub": "user@enterprise.com",
+  "sub": "admin",
+  "username": "admin",
   "role": "administrador",
   "tenant_id": 1,
   "branch_id": 1,
@@ -108,7 +110,7 @@ The API implements dynamic multi-tenancy using context variables (`contextvars`)
 
 Sensitive financial attributes (such as `pcio_com_siva` — Purchase Cost Without VAT — and valorized discrepancy totals `monto_valorizado_baja` / `monto_valorizado_alta`) are conditionally exposed based on the requesting user's role:
 - **`administrador`**: Full schemas are serialized (`ArticuloAdminOut`, `ArticleStockPositionAdminOut`, `DashboardKPIsResponse`), including `pcio_com_siva` and valorized financial totals.
-- **`supervisor` / `auditor`**: Responses automatically fall back to public schemas (`ArticuloPublicOut`, `ArticleStockPositionPublicOut`, `DashboardKPIsPublicOut`), excluding financial fields at the serializer boundary.
+- **`administrador_sistema` / `supervisor` / `auditor`**: Responses automatically fall back to public schemas (`ArticuloPublicOut`, `ArticleStockPositionPublicOut`, `DashboardKPIsPublicOut`), excluding financial fields at the serializer boundary.
 
 ---
 
@@ -196,12 +198,12 @@ Verifies user credentials against `db_users` and issues a signed JWT access toke
 ##### Request Body (`LoginCredentials`)
 | Field | Type | Required | Description | Example |
 | :--- | :--- | :--- | :--- | :--- |
-| `email` | string | **Yes** | Registered user email address | `"admin@farmaciadelsol.com"` |
+| `username` | string | **Yes** | Lowercase username (`^[a-z0-9._-]{3,64}$`) | `"admin"` |
 | `password` | string | **Yes** | Plaintext user password | `"SecretP@ss123"` |
 
 ```json
 {
-  "email": "admin@farmaciadelsol.com",
+  "username": "admin",
   "password": "SecretP@ss123"
 }
 ```
@@ -215,9 +217,55 @@ Verifies user credentials against `db_users` and issues a signed JWT access toke
 ```
 
 ##### Error Responses
-- `400 Bad Request`: `{"detail": "Invalid credentials", "error_type": "BusinessRuleViolation"}`
-- `400 Bad Request`: `{"detail": "User account is inactive", "error_type": "BusinessRuleViolation"}` (when the user's `is_active` flag is `false`)
-- `404 Not Found`: `{"detail": "User not found", "error_type": "EntityNotFound"}`
+- `400 Bad Request`: `{"detail": "Invalid credentials", "error_type": "BusinessRuleViolation"}` (identical for unknown username and wrong password to prevent enumeration)
+- `403 Forbidden`: `{"detail": "User account is inactive", "error_type": "AuthorizationError"}` (returned only after verifying a valid password when `is_active` is `false`)
+- `422 Unprocessable Entity`: Invalid payload or unsupported extra fields (e.g., `email`)
+
+---
+
+#### `POST /api/v1/auth/register`
+Public self-registration creating an **inactive `auditor`** account with `branch_id: null` awaiting branch assignment and activation by the `administrador_sistema`.
+
+- **Authentication**: None (Public; controlled by `PUBLIC_REGISTRATION_ENABLED` and `MAX_PENDING_USERS_PER_TENANT`)
+- **Status Code**: `201 Created`
+
+##### Request Body (`UserRegisterRequest`)
+```json
+{
+  "username": "jdoe",
+  "password": "Password123",
+  "confirm_password": "Password123"
+}
+```
+
+##### Response `201 Created` (`RegisterResponse`)
+```json
+{
+  "user_id": 50,
+  "username": "jdoe",
+  "roles": ["auditor"],
+  "is_active": false,
+  "branch_id": null,
+  "message": "Account created with role auditor in inactive state. Contact the System Administrator for branch assignment and activation."
+}
+```
+
+##### Error Responses
+- `403 Forbidden`: Public registration disabled (`PUBLIC_REGISTRATION_ENABLED=false`)
+- `409 Conflict`: `{"detail": "Username already exists", "error_type": "Conflict"}`
+- `422 Unprocessable Entity`: Invalid username format, mismatched passwords, or password `< 8` chars / `> 72` UTF-8 bytes
+- `429 Too Many Requests`: Pending inactive auditor limit (`MAX_PENDING_USERS_PER_TENANT`) reached
+- `503 Service Unavailable`: Default tenant cannot be resolved
+
+---
+
+#### `GET /api/v1/profile` & `PATCH /api/v1/profile/credentials`
+Self-service profile read and login credential rotation available to **all active authenticated roles**.
+
+- `GET /api/v1/profile` (`200 OK`): Reloads user from `db_users` (`403` if deactivated) and returns `user_id`, `tenant_id`, `username`, `roles`, `branch_id`, `first_name`, `last_name`, `email`, `is_active`.
+- `PATCH /api/v1/profile/credentials` (`200 OK`): Accepts `current_password` (required) plus `username` and/or `new_password` + `confirm_new_password` (`extra="forbid"`). Returns updated `profile` and a fresh `access_token` built from DB state.
+  - Wrong `current_password` returns `400 Bad Request` (`"Invalid current password"`, never `401`).
+  - Duplicate `username` returns `409 Conflict`; empty update, mismatch, >72 UTF-8 bytes, or forbidden fields return `422`.
 
 ---
 
@@ -226,7 +274,7 @@ Verifies user credentials against `db_users` and issues a signed JWT access toke
 #### `GET /api/v1/articles`
 Retrieves a paginated list of catalog articles enriched with effective stock levels and current audit status for the active work session.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`administrador_sistema`, `administrador`, `supervisor`, `auditor`)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -361,7 +409,7 @@ Retrieves a single article by ID enriched with effective stock in the target dep
 #### `POST /api/v1/stock/audit`
 Registers an inventory audit record. Automatically determines the stock discrepancy (delta), assigns the action type (`Alta`, `Baja`, `Sin Acción`), valorizes financial cost, and updates the active work session.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`supervisor`, `auditor`; requires valid numeric `branch_id` claim or returns `403 Forbidden`)
 - **Status Code**: `201 Created`
 
 ##### Input Modes
@@ -429,7 +477,7 @@ The endpoint enforces one of two input modes:
 #### `GET /api/v1/stock/position`
 Retrieves the current physical and theoretical stock position of an article in a specified branch and deposit.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`administrador_sistema`, `administrador`, `supervisor`, `auditor`)
 - **Query Parameters**:
 
 | Parameter | Type | Required | Default | Description |
@@ -472,7 +520,7 @@ Retrieves the current physical and theoretical stock position of an article in a
 #### `POST /api/v1/stock/audit/batch`
 Batch processor designed for mobile devices operating in offline mode. When mobile clients regain network connectivity, queued entries are dispatched in a single request. Deduplication prevents re-processing duplicate records.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`supervisor`, `auditor`; requires valid numeric `branch_id` claim or returns `403 Forbidden`)
 - **Status Code**: `200 OK`
 
 ##### Request Body (`AuditBatchInput`)
@@ -537,7 +585,7 @@ Batch processor designed for mobile devices operating in offline mode. When mobi
 #### `GET /api/v1/stock/kpis`
 Returns database-aggregated dashboard KPIs for the active work session scoped to the user's tenant and branch. Enforces structural RBAC so valorized financial discrepancy totals are returned only to administrators.
 
-- **Authentication**: Bearer Token (`administrador`, `supervisor`, `auditor`)
+- **Authentication**: Bearer Token (`administrador_sistema`, `administrador`, `supervisor`, `auditor`)
 - **Status Code**: `200 OK`
 - **Query Parameters & Context Scoping**:
 
@@ -601,7 +649,7 @@ curl -X GET "http://localhost:8000/api/v1/stock/kpis?id_deposito=1" \
 ##### Status Codes & Error Responses
 - `200 OK`: Aggregated KPI metrics returned.
 - `401 Unauthorized`: Missing or invalid JWT Bearer token.
-- `403 Forbidden`: User role is not in `["administrador", "supervisor", "auditor"]`.
+- `403 Forbidden`: User role is not in `["administrador_sistema", "administrador", "supervisor", "auditor"]`.
 - `422 Unprocessable Entity`: Invalid query parameter (e.g., `id_deposito < 1`).
 
 ---
@@ -643,44 +691,15 @@ Retrieves details for a specific enterprise by its `tenant_id`.
 
 ---
 
-#### `POST /api/v1/enterprises`
-Registers a new tenant enterprise.
-
-- **Status Code**: `201 Created`
-- **Request Body**:
-```json
-{
-  "tenant_id": 3,
-  "description": "Farmacia Nueva Esperanza"
-}
-```
-- **Response `201 Created`**: Returns created `Enterprise` object.
-
----
-
-#### `PUT /api/v1/enterprises/{tenant_id}`
-Updates enterprise metadata.
-
-- **Path Parameters**: `tenant_id` (integer)
-- **Request Body**:
-```json
-{
-  "description": "Farmacia Nueva Esperanza S.R.L."
-}
-```
-- **Response `200 OK`**: Returns updated `Enterprise` object.
-
----
-
-#### `DELETE /api/v1/enterprises/{tenant_id}`
-Removes an enterprise.
-
-- **Path Parameters**: `tenant_id` (integer)
-- **Response `204 No Content`**
+#### `POST /api/v1/enterprises`, `PUT /api/v1/enterprises/{tenant_id}`, `DELETE /api/v1/enterprises/{tenant_id}`
+Enterprise provisioning, modification, and deletion are **CLI-only** (`backend/scripts/bootstrap_pilot.py`) to prevent HTTP cascade-deletion of tenant users and the sole `administrador_sistema`. All three endpoints return **`403 Forbidden`**.
 
 ---
 
 ### 6. Branches Management
+
+- `GET /api/v1/branches/{branch_id}` & `GET /api/v1/branches/tenant/{tenant_id}`: Restricted to `administrador_sistema` and `administrador` (own tenant only).
+- `POST /api/v1/branches`, `PUT /api/v1/branches/{branch_id}`, `DELETE /api/v1/branches/{branch_id}`: Restricted strictly to `administrador_sistema`. `DELETE` returns `409 Conflict` if active `supervisor` or `auditor` accounts are assigned to that branch.
 
 #### `GET /api/v1/branches/{branch_id}`
 Retrieves a branch by its unique ID.
@@ -913,17 +932,22 @@ $$\Delta \text{Patrimonial} = \text{Total Altas (Valorizadas)} - \text{Total Mer
 
 ---
 
-### 8. User Management (Admin Only)
+### 8. User Management (System Administrator Only)
 
 > [!IMPORTANT]
-> All endpoints under `/api/v1/users/*` are strictly restricted to users with the **`administrador`** role (`RoleChecker(allowed_roles=["administrador"])`) and are automatically scoped to the administrator's `tenant_id` extracted from the JWT token claims. Calls by `supervisor` or `auditor` return `403 Forbidden`.
+> All endpoints under `/api/v1/users/*` are strictly restricted to the sole **`administrador_sistema`** role (`RoleChecker(allowed_roles=["administrador_sistema"])`) and scoped to the caller's `tenant_id`. Calls by `administrador`, `supervisor`, or `auditor` return `403 Forbidden`.
+>
+> Additional endpoints & invariants:
+> - `PATCH /api/v1/users/{user_id}/branch`: Assigns/updates a tenant-validated `branch_id` (`404` for nonexistent or cross-tenant branch/user; `400` if clearing branch of an active `supervisor`/`auditor`).
+> - `PATCH /api/v1/users/{user_id}/status`: Requires a valid `branch_id` before activating any `supervisor` or `auditor` (`400`); refuses deactivating the `administrador_sistema`.
+> - `PUT /api/v1/users/{user_id}/roles`: Enforces single role and the concurrency-safe singleton `administrador_sistema` invariant (`409` if another user already holds it; transfers require `backend/scripts/manage_sysadmin.py`).
 
 ---
 
 #### `GET /api/v1/users`
 Retrieves all organization users belonging to the authenticated administrator's tenant, with optional inclusion of inactive accounts.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
 - **Query Parameters**:
 
@@ -944,6 +968,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
   {
     "user_id": 1,
     "tenant_id": 1,
+    "username": "admin",
     "first_name": "Carlos",
     "last_name": "Gómez",
     "email": "admin@farmaciadelsol.com",
@@ -954,6 +979,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
   {
     "user_id": 2,
     "tenant_id": 1,
+    "username": "auditor",
     "first_name": "Lucía",
     "last_name": "Fernández",
     "email": "auditor@farmaciadelsol.com",
@@ -967,7 +993,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
 ##### Status Codes & Error Responses
 - `200 OK`: Returns array of `UserResponse` objects for the administrator's tenant.
 - `401 Unauthorized`: Missing or invalid JWT Bearer token.
-- `403 Forbidden`: User does not hold the `administrador` role.
+- `403 Forbidden`: User does not hold the `administrador_sistema` role.
 - `422 Unprocessable Entity`: Invalid boolean query parameter.
 
 ---
@@ -975,7 +1001,7 @@ curl -X GET "http://localhost:8000/api/v1/users?include_inactive=true" \
 #### `PATCH /api/v1/users/{user_id}/status`
 Activates or deactivates a user account within the administrator's tenant. Enforces anti-self-deactivation protection at the domain service layer so an administrator cannot lock themselves out. Deactivated users (`is_active: false`) are immediately blocked from authenticating via `POST /api/v1/auth/login`.
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
 - **Path Parameters**:
   - `user_id` (integer, required): Target user identifier within the tenant.
@@ -1004,6 +1030,7 @@ curl -X PATCH "http://localhost:8000/api/v1/users/2/status" \
 {
   "user_id": 2,
   "tenant_id": 1,
+  "username": "auditor",
   "first_name": "Lucía",
   "last_name": "Fernández",
   "email": "auditor@farmaciadelsol.com",
@@ -1034,9 +1061,9 @@ curl -X PATCH "http://localhost:8000/api/v1/users/2/status" \
 ---
 
 #### `PUT /api/v1/users/{user_id}/roles`
-Assigns operational roles to a user within the administrator's tenant. Enforces a strict **single-role constraint** (exactly one role from `["administrador", "supervisor", "auditor"]`) and **anti-self-demotion protection** so an administrator cannot strip their own `administrador` role.
+Assigns operational roles to a user within the system administrator's tenant. Enforces a strict **single-role constraint** (exactly one operational role from `["administrador", "supervisor", "auditor"]`) and **singleton `administrador_sistema` protection** — the `administrador_sistema` role cannot be assigned or stripped via HTTP (use the `manage_sysadmin.py` CLI for transfer).
 
-- **Authentication**: Bearer Token (`administrador` required)
+- **Authentication**: Bearer Token (`administrador_sistema` required)
 - **Status Code**: `200 OK`
 - **Path Parameters**:
   - `user_id` (integer, required): Target user identifier within the tenant.
@@ -1065,6 +1092,7 @@ curl -X PUT "http://localhost:8000/api/v1/users/2/roles" \
 {
   "user_id": 2,
   "tenant_id": 1,
+  "username": "auditor",
   "first_name": "Lucía",
   "last_name": "Fernández",
   "email": "auditor@farmaciadelsol.com",
@@ -1089,10 +1117,10 @@ curl -X PUT "http://localhost:8000/api/v1/users/2/roles" \
     "error_type": "BusinessRuleViolation"
   }
   ```
-- `400 Bad Request` (**Anti-Self-Demotion Protection** — `BusinessRuleViolationException` when `user_id == claims.user_id` and `"administrador"` is not in `roles`):
+- `400 Bad Request` (**Singleton System Admin Protection** — `BusinessRuleViolationException` when attempting to assign `administrador_sistema` via HTTP or strip `administrador_sistema` from the tenant's system administrator):
   ```json
   {
-    "detail": "Administrators cannot remove the administrator role from themselves",
+    "detail": "The 'administrador_sistema' role cannot be modified via HTTP; use the manage_sysadmin CLI",
     "error_type": "BusinessRuleViolation"
   }
   ```

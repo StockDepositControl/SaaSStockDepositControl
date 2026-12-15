@@ -440,9 +440,16 @@ async def run_seed(
             await s_analytics.raw_session.flush()
 
             # 7. Seed Roles (db_users)
+            role_sysadmin = Role(
+                name="administrador_sistema",
+                description=(
+                    "Administrador de sistema para gestión de usuarios, roles y "
+                    "sucursales"
+                ),
+            )
             role_admin = Role(
                 name="administrador",
-                description="Acceso total al sistema y configuración global",
+                description="Acceso a reportes financieros y configuración operativa",
             )
             role_sup = Role(
                 name="supervisor",
@@ -452,7 +459,7 @@ async def run_seed(
                 name="auditor",
                 description="Ejecución de auditoría, conteo y escaneo en campo",
             )
-            s_users.raw_session.add_all([role_admin, role_sup, role_aud])
+            s_users.raw_session.add_all([role_sysadmin, role_admin, role_sup, role_aud])
             await s_articles.raw_session.flush()
             await s_users.raw_session.flush()
             await s_analytics.raw_session.flush()
@@ -463,11 +470,41 @@ async def run_seed(
 
             # Deterministic core accounts for Tenant 1
             deterministic_profiles = [
-                ("Admin", "Global", "admin@globalmedica.com", role_admin, True),
-                ("Supervisor", "Centro", "supervisor@globalmedica.com", role_sup, True),
-                ("Auditor", "Campo", "auditor@globalmedica.com", role_aud, True),
+                (
+                    "sysadmin",
+                    "Sistema",
+                    "Admin",
+                    "sysadmin@globalmedica.com",
+                    role_sysadmin,
+                    True,
+                ),
+                (
+                    "admin",
+                    "Admin",
+                    "Global",
+                    "admin@globalmedica.com",
+                    role_admin,
+                    True,
+                ),
+                (
+                    "supervisor",
+                    "Supervisor",
+                    "Centro",
+                    "supervisor@globalmedica.com",
+                    role_sup,
+                    True,
+                ),
+                (
+                    "auditor",
+                    "Auditor",
+                    "Campo",
+                    "auditor@globalmedica.com",
+                    role_aud,
+                    True,
+                ),
             ]
             for (
+                uname,
                 first,
                 last,
                 email_addr,
@@ -476,6 +513,7 @@ async def run_seed(
             ) in deterministic_profiles:
                 u_obj = User(
                     tenant_id=1,
+                    username=uname,
                     first_name=first,
                     last_name=last,
                     email=email_addr,
@@ -575,13 +613,17 @@ async def run_seed(
                     wh_id = matching_stock.id_deposito if matching_stock else 1
                     br_id = matching_stock.id_sucursal if matching_stock else 1
 
+                    auditor_user = next(
+                        (u for u in new_users if u.username == "auditor"),
+                        new_users[0] if new_users else None,
+                    )
                     audit_rec = AuditRecord(
                         tenant_id=1,
                         session_id=ws_id,
                         branch_id=br_id,
                         warehouse_id=wh_id,
                         article_code=art.id_articulo.strip(),
-                        user_id=new_users[0].user_id if new_users else 1,
+                        user_id=auditor_user.user_id if auditor_user else 1,
                         action_type="REMOVAL",
                         affected_amount=affected,
                         audit_quantity=max(
@@ -635,13 +677,17 @@ async def run_seed(
                     wh_id = matching_stock.id_deposito if matching_stock else 1
                     br_id = matching_stock.id_sucursal if matching_stock else 1
 
+                    auditor_user = next(
+                        (u for u in new_users if u.username == "auditor"),
+                        new_users[0] if new_users else None,
+                    )
                     audit_rec = AuditRecord(
                         tenant_id=1,
                         session_id=ws_id,
                         branch_id=br_id,
                         warehouse_id=wh_id,
                         article_code=art.id_articulo.strip(),
-                        user_id=new_users[0].user_id if new_users else 1,
+                        user_id=auditor_user.user_id if auditor_user else 1,
                         action_type=act_type,
                         affected_amount=affected,
                         audit_quantity=(
@@ -754,7 +800,7 @@ async def run_seed(
             print(f"   • Stock rows: {len(stocks)} (Ghost Items: {ghost_count_target})")
             print(f"   • Barcodes: {len(barcodes)}")
             print(f"   • Lots: {len(lotes)} (Expired: {expired_count})")
-            print("   • Roles (db_users): 3")
+            print("   • Roles (db_users): 4")
             active_count = sum(1 for u in new_users if u.is_active)
             inactive_count = sum(1 for u in new_users if not u.is_active)
             print(

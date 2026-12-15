@@ -45,6 +45,9 @@ export function parseJwt(token: string): ApiJwtPayload | null {
 export function mapRoleToUserRole(roleStr?: string | null): UserRole {
   const normalized = (roleStr || "").toLowerCase().trim();
   switch (normalized) {
+    case "administrador_sistema":
+    case "sysadmin":
+      return UserRole.ADMINISTRADOR_SISTEMA;
     case "administrador":
     case "admin":
       return UserRole.ADMINISTRADOR;

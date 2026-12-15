@@ -166,12 +166,13 @@ All REST routes are mounted under `/api/v1` in `backend/api/main.py` and wired t
 | Module / Prefix | Router File | Key Endpoints | Domain Services & Capabilities |
 |:----------------|:------------|:--------------|:-------------------------------|
 | `/api/v1/health` | `api/v1/health.py` | `GET /health`<br/>`GET /api/v1/health` | Probes connectivity (`SELECT 1`) across all three databases (`articles`, `users`, `analytics`) and returns HTTP `200` (`healthy`) or `503` (`unhealthy`) with application `version`. |
-| `/api/v1/auth` | `api/v1/auth.py` | `POST /api/v1/auth/login` | `AuthService`: Validates credentials against `db_users`, checks `is_active`, and issues signed JWT with `tenant_id`, `branch_id`, `id_usuario`, and primary `role`. |
-| `/api/v1/users` | `api/v1/users.py` | `GET /api/v1/users`<br/>`PATCH /api/v1/users/{id}/status`<br/>`PUT /api/v1/users/{id}/roles` | `UserService` (`administrador` only): Tenant-scoped user listing, active status toggle with **self-lockout protection**, and role assignment enforcing a **single-role constraint** and **self-demotion protection**. |
-| `/api/v1/articles` | `api/v1/articles.py` | `GET /api/v1/articles`<br/>`GET /api/v1/articles/search`<br/>`GET /api/v1/articles/{id}` | `ArticleSearchService`: Paginated catalog filtering, multi-barcode/SKU lookup, FEFO expiration projection, and role-based output serialization (`ArticuloAdminOut` vs `ArticuloPublicOut`). |
-| `/api/v1/stock` | `api/v1/stock.py` | `POST /api/v1/stock/audit`<br/>`POST /api/v1/stock/audit/batch`<br/>`GET /api/v1/stock/position`<br/>`GET /api/v1/stock/kpis` | `AuditService`, `StockLookupService`, `StockKPIService`, `WorkSessionService`: Single and offline-batch physical audit registration, stock position lookup with fallback, and database-aggregated dashboard KPIs (`GET /api/v1/stock/kpis`). |
-| `/api/v1/enterprises` | `api/v1/enterprises.py` | `GET`, `POST`, `PUT`, `DELETE` | `EnterpriseService`: CRUD management for tenant enterprises in `db_users`. |
-| `/api/v1/branches` | `api/v1/branches.py` | `GET`, `POST`, `PUT`, `DELETE` | `BranchService`: Tenant-scoped branch CRUD operations in `db_users`. |
+| `/api/v1/auth` | `api/v1/auth.py` | `POST /api/v1/auth/login`<br/>`POST /api/v1/auth/register` | `AuthService`: Authenticates users by `username` + `password` (with anti-enumeration dummy bcrypt check and `403` for inactive accounts) and provides simple public self-registration creating inactive `auditor` accounts awaiting branch assignment and activation. |
+| `/api/v1/profile` | `api/v1/profile.py` | `GET /api/v1/profile`<br/>`PATCH /api/v1/profile/credentials` | `AuthService` (all active authenticated roles): Reloads fresh user profile from `db_users` and updates `username` and/or `password` after verifying `current_password`, issuing a refreshed JWT. |
+| `/api/v1/users` | `api/v1/users.py` | `GET /api/v1/users`<br/>`POST /api/v1/users`<br/>`PATCH /api/v1/users/{id}/status`<br/>`PATCH /api/v1/users/{id}/branch`<br/>`PUT /api/v1/users/{id}/roles` | `UserService` (`administrador_sistema` only): Tenant-scoped user listing, creation, activation status toggle (requiring branch assignment before activating `supervisor`/`auditor`), branch assignment, and single-role assignment enforcing the singleton `administrador_sistema` invariant. |
+| `/api/v1/articles` | `api/v1/articles.py` | `GET /api/v1/articles`<br/>`GET /api/v1/articles/search`<br/>`GET /api/v1/articles/{id}` | `ArticleSearchService`: Paginated catalog filtering, multi-barcode/SKU lookup, FEFO expiration projection, and role-based output serialization (`ArticuloAdminOut` strictly for `administrador` vs `ArticuloPublicOut` for all other roles). |
+| `/api/v1/stock` | `api/v1/stock.py` | `POST /api/v1/stock/audit`<br/>`POST /api/v1/stock/audit/batch`<br/>`GET /api/v1/stock/position`<br/>`GET /api/v1/stock/kpis` | `AuditService`, `StockLookupService`, `StockKPIService`, `WorkSessionService`: Field-only (`supervisor`/`auditor`) physical audit registration (fail-closed `403` when `branch_id` claim is absent), stock position lookup, and database-aggregated dashboard KPIs (`GET /api/v1/stock/kpis`). |
+| `/api/v1/enterprises` | `api/v1/enterprises.py` | `GET` (`POST`/`PUT`/`DELETE` CLI-only -> `403`) | `EnterpriseService`: Tenant-scoped enterprise lookup (`administrador_sistema` / `administrador`). Mutations are CLI-only (`bootstrap_pilot.py`). |
+| `/api/v1/branches` | `api/v1/branches.py` | `GET` (`administrador_sistema`/`administrador`), `POST`/`PUT`/`DELETE` (`administrador_sistema` only) | `BranchService`: Tenant-scoped branch management in `db_users`; rejects branch deletion (`409`) when active supervisors/auditors are assigned. |
 | `/api/v1/reports` | `api/v1/reports.py` | `GET /api/v1/reports/shrinkage`<br/>`GET /api/v1/reports/goods-received`<br/>`GET /api/v1/reports/inventory-balance` | `ReportService` (`administrador` only): Financial shrinkage (`Baja`), goods received (`Alta`), and daily inventory balance reports with VAT-aware (`0%` pharmaceuticals vs `21%` standard) `Decimal` valuation. |
 
 ---
@@ -198,6 +199,9 @@ cp .env.example .env && chmod 600 .env
 | `ENVIRONMENT` | `production` | Enforces strict `SECRET_KEY` validation at startup when `production` |
 | `SECRET_KEY` | *(required, $\ge 32$ chars)* | HMAC signing secret for JWT tokens (`python3 -c "import secrets; print(secrets.token_urlsafe(48))"`) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | JWT expiration window in minutes (default 8 hours) |
+| `DEFAULT_TENANT_ID` | *(empty — auto-resolves sole tenant)* | Explicit tenant ID targeted by public self-registration (`POST /api/v1/auth/register`) |
+| `PUBLIC_REGISTRATION_ENABLED` | `true` | Enable/disable public self-registration (`false` returns HTTP `403`) |
+| `MAX_PENDING_USERS_PER_TENANT` | `50` | Maximum concurrent inactive branchless `auditor` accounts per tenant before returning HTTP `429` |
 | `RUN_MIGRATIONS` | `true` | Master toggle to run Alembic migrations on backend container startup |
 | `RUN_MIGRATIONS_ARTICLES` | `true` (`false` on pharmacy hybrid) | Per-DB switch for `db_articles` (set `false` when pointing at a read-only pharmacy DB) |
 | `RUN_MIGRATIONS_USERS` | `true` | Per-DB switch for `db_users` |
@@ -264,7 +268,7 @@ alembic -c backend/migrations/alembic_analytics.ini upgrade head
 ```
 
 ### 3. Database Seeding (Host Shell)
-Populate all three databases (`db_users`, `db_articles`, `db_analytics`) with 500 pharmacy SKUs, FEFO lots, 3 users (`admin@globalmedica.com`, `supervisor@globalmedica.com`, `auditor@globalmedica.com` — password `123456`), and an active work session:
+Populate all three databases (`db_users`, `db_articles`, `db_analytics`) with 500 pharmacy SKUs, FEFO lots, 4 canonical roles and users (`sysadmin`, `admin`, `supervisor`, `auditor` — password `123456`), and an active work session:
 ```bash
 python -m backend.scripts.seed
 ```

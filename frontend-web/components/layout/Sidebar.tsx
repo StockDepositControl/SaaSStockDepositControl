@@ -11,6 +11,7 @@ import {
   PackageSearch,
   BarChart3,
   Users2,
+  UserCircle2,
   ChevronLeft,
   ChevronRight,
   X,
@@ -26,7 +27,8 @@ interface NavItem {
   href: string;
   icon: React.ElementType;
   adminOnly?: boolean;
-  hideForAdmin?: boolean;
+  sysAdminOnly?: boolean;
+  hideForNonField?: boolean;
   badge?: string;
 }
 
@@ -41,7 +43,7 @@ const navItems: NavItem[] = [
     href: "/audit",
     icon: ClipboardCheck,
     badge: "En vivo",
-    hideForAdmin: true,
+    hideForNonField: true,
   },
   {
     label: "Catálogo Artículos",
@@ -58,7 +60,12 @@ const navItems: NavItem[] = [
     label: "Gestión Usuarios",
     href: "/users",
     icon: Users2,
-    adminOnly: true,
+    sysAdminOnly: true,
+  },
+  {
+    label: "Perfil",
+    href: "/profile",
+    icon: UserCircle2,
   },
 ];
 
@@ -68,6 +75,7 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const { currentUser, currentRole } = useDataClient();
 
   const isAdmin = currentRole === UserRole.ADMINISTRADOR;
+  const isSysAdmin = currentRole === UserRole.ADMINISTRADOR_SISTEMA;
 
   // Extract initials for the user card avatar
   const userInitials =
@@ -79,7 +87,9 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
       .toUpperCase() || "U";
 
   const roleLabel =
-    currentRole === UserRole.ADMINISTRADOR
+    currentRole === UserRole.ADMINISTRADOR_SISTEMA
+      ? "Administrador de sistema"
+      : currentRole === UserRole.ADMINISTRADOR
       ? "Administrador"
       : currentRole === UserRole.SUPERVISOR
       ? "Supervisor"
@@ -169,8 +179,11 @@ export function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
               if (item.adminOnly && !isAdmin) {
                 return null; // Structurally omit admin-only links
               }
-              if (item.hideForAdmin && isAdmin) {
-                return null; // Admins do not register audits
+              if (item.sysAdminOnly && !isSysAdmin) {
+                return null; // Structurally omit sysadmin-only links
+              }
+              if (item.hideForNonField && (isAdmin || isSysAdmin)) {
+                return null; // Admins and system admins do not register audits
               }
 
               const isActive =

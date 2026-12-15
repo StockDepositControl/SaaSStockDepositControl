@@ -192,13 +192,14 @@ NEXT_PUBLIC_API_URL=http://localhost:8000 NEXT_PUBLIC_DATA_SOURCE=api npm run de
 
 ## 🔑 Part 3: Seeded Demo Credentials & Baseline Data
 
-The seeder (`backend/scripts/seed.py`) creates **Tenant 1 (`Empresa Principal` / `GlobalMedica Inc.`)** and **Branch 1 (`Sucursal Central`)** with three user accounts. All three use the password **`123456`**:
+The seeder (`backend/scripts/seed.py`) creates **Tenant 1 (`Empresa Principal` / `GlobalMedica Inc.`)** and **Branch 1 (`Sucursal Central`)** with four user accounts. All four authenticate by **username** and use the password **`123456`**:
 
-| Role | Email | Password | Web Access | Mobile App Access | Financial Visibility (`pcio_com_siva`, `monto_valorizado`, `/reports`) |
+| Role | Username | Password | Web Access | Mobile App Access | Financial Visibility (`pcio_com_siva`, `monto_valorizado`, `/reports`) |
 |:---|:---|:---|:---|:---|:---|
-| **Administrador** | `admin@globalmedica.com` | `123456` | Full (`/dashboard`, `/catalog`, `/audit`, `/reports`, `/users`) | **Blocked** (Field-only guard rejects Admin on mobile) | **Visible** (Unmasked purchase costs, valorized KPIs, executive reports) |
-| **Supervisor** | `supervisor@globalmedica.com` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
-| **Auditor** | `auditor@globalmedica.com` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
+| **Administrador de sistema** | `sysadmin` | `123456` | Access Governance (`/users`, `/profile`, `/dashboard`, `/catalog`) — `/audit` & `/reports` restricted | **Blocked** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
+| **Administrador** | `admin` | `123456` | Operational & Financial (`/dashboard`, `/catalog`, `/audit`, `/reports`, `/profile`) — `/users` restricted | **Blocked** (Field-only guard rejects Admin on mobile) | **Visible** (Unmasked purchase costs, valorized KPIs, executive reports) |
+| **Supervisor** | `supervisor` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`, `/profile`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
+| **Auditor** | `auditor` | `123456` | Operational (`/dashboard`, `/catalog`, `/audit`, `/profile`) — `/reports` & `/users` restricted | **Allowed** | **Masked** (`pcio_com_siva` and `monto_valorizado` stripped at API & client) |
 
 ---
 
@@ -260,8 +261,8 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Why this matters:** Ensures every request is cryptographically bound to `tenant_id`, `branch_id`, `id_usuario`, and `role`.
 - **Steps:**
   1. Open `/login` in your browser (`http://localhost:8080/login` or `http://localhost:3000/login`).
-  2. Enter invalid credentials (`admin@globalmedica.com` / `wrongpass`) and submit.
-  3. Sign in with `auditor@globalmedica.com` / `123456`.
+  2. Enter invalid credentials (`admin` / `wrongpass`) and submit.
+  3. Sign in with `auditor` / `123456`.
   4. Open Browser DevTools $\rightarrow$ **Application** $\rightarrow$ **Local Storage** (or navigate to `/debug`) and inspect the stored token claims.
 - **Expected Pass Criteria:**
   - Step 2 displays an authentication error banner and stays on `/login`.
@@ -275,11 +276,11 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Objective:** Verify that confidential supplier purchase costs (`pcio_com_siva`) and valorized currency totals (`monto_valorizado_baja`, `monto_valorizado_alta`) are **structurally absent** from both the UI and network JSON responses for `auditor` and `supervisor`, and visible only to `administrador`.
 - **Why this matters:** Warehouse staff and branch supervisors must never see confidential supplier pricing or financial margins.
 - **Steps:**
-  1. While logged in as **`auditor@globalmedica.com`**, open Browser DevTools $\rightarrow$ **Network** tab (filter by `Fetch/XHR`).
+  1. While logged in as **`auditor`**, open Browser DevTools $\rightarrow$ **Network** tab (filter by `Fetch/XHR`).
   2. Navigate to **Dashboard** (`/dashboard`) and inspect the response JSON of `GET /api/v1/stock/kpis`.
   3. Navigate to **Catálogo** (`/catalog`) and inspect both the table columns on screen and the response JSON of `GET /api/v1/articles`.
-  4. Log out, sign in as **`supervisor@globalmedica.com`** (`123456`), and repeat steps 2–3.
-  5. Log out, sign in as **`admin@globalmedica.com`** (`123456`), and repeat steps 2–3.
+  4. Log out, sign in as **`supervisor`** (`123456`), and repeat steps 2–3.
+  5. Log out, sign in as **`admin`** (`123456`), and repeat steps 2–3.
 - **Expected Pass Criteria:**
   - For **`auditor`** and **`supervisor`**:
     - The `/catalog` table does **not** render a unit cost (`Costo s/IVA`) column.
@@ -311,7 +312,7 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Objective:** Verify all three physical audit outcomes (`Sin Acción`, `Alta`, `Baja`), barcode camera modal stability, and active work session recording.
 - **Why this matters:** Physical stock counting is the core operational workflow of the platform.
 - **Steps:**
-  1. Sign in as **`auditor@globalmedica.com`** and navigate to **Auditoría** (`/audit`).
+  1. Sign in as **`auditor`** and navigate to **Auditoría** (`/audit`).
   2. **Camera Scanner Test:** Click the **Escanear Código** camera button to open `BarcodeScannerModal`, then close it immediately, and reopen it.
      - *Note:* On `http://localhost:8080` or `https://`, the browser allows camera access. Verify the modal opens cleanly without freezing or throwing unhandled promise rejections when toggled rapidly.
   3. **Scenario 5A — Exact Match (`Sin Acción`):**
@@ -349,8 +350,8 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 - **Objective:** Verify administrator-only access to `/reports` and exact `Decimal` VAT valuation (`0%` for `Medicamentos` vs `21%` default for `Perfumería`/`Cosmética`/`Accesorios`).
 - **Why this matters:** Argentine pharmacy accounting requires medications to be valued at `0%` VAT while perfumery and retail items carry `21%` VAT.
 - **Steps:**
-  1. While logged in as **`auditor@globalmedica.com`** or **`supervisor@globalmedica.com`**, navigate to `/reports` (or call `GET /api/v1/reports/shrinkage?start_date=2026-10-01&end_date=2026-10-31`).
-  2. Log out and sign in as **`admin@globalmedica.com`** (`123456`). Navigate to **Reportes** (`/reports`).
+  1. While logged in as **`auditor`**, **`supervisor`**, or **`sysadmin`**, navigate to `/reports` (or call `GET /api/v1/reports/shrinkage?start_date=2026-10-01&end_date=2026-10-31`).
+  2. Log out and sign in as **`admin`** (`123456`). Navigate to **Reportes** (`/reports`).
   3. Set the date range covering today (`start_date` to `end_date`) and inspect all three report tabs:
      - **Mermas (`Shrinkage`)**: Check `vat_rate` on `MEDICAMENTOS` items (`0.00`) vs `PERFUMERIA` / `COSMETICA` / `ACCESORIOS` (`0.21`), verifying `total_unit_cost = pcio_com_siva * (1 + vat_rate)` and `total_financial_loss = total_unit_cost * total_quantity`.
      - **Ingresos / Altas (`Goods Received`)**: Verify `capital_inyectado` matches the surplus audits recorded.
@@ -361,27 +362,28 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
 
 ---
 
-### UC-08: Administrator User Management & Anti-Lockout / Anti-Demotion Guards
+### UC-08: System Administrator User Management, Branch Assignment & Anti-Lockout Guards
 
-- **Objective:** Verify tenant user listing, account deactivation/reactivation, single-role assignment, **Self-Lockout Protection**, and **Self-Demotion Protection**.
-- **Why this matters:** Prevents an administrator from accidentally deactivating or demoting their own account and locking the organization out of tenant administration.
+- **Objective:** Verify exclusive `administrador_sistema` access to `/users`, branch assignment (`PATCH /api/v1/users/{id}/branch`), account deactivation/reactivation, single-role assignment, **Self-Lockout Protection**, and **Singleton SysAdmin Protection**.
+- **Why this matters:** Ensures only the sole System Administrator manages access and prevents accidental self-lockout or privilege escalation.
 - **Steps:**
-  1. Logged in as **`admin@globalmedica.com`**, navigate to **Usuarios** (`/users`).
-  2. **Role Assignment Test:** Change `auditor@globalmedica.com`'s role from `auditor` to `supervisor`, verify the UI updates, then change it back to `auditor`.
-  3. **Account Deactivation Test:** Toggle `auditor@globalmedica.com`'s status to **Inactivo** (`is_active: false`).
-  4. Open an incognito window (or use `curl`) and attempt to log in as `auditor@globalmedica.com` / `123456`:
+  1. Logged in as **`sysadmin`** (`administrador_sistema`), navigate to **Gestión Usuarios** (`/users`).
+  2. **Role Assignment Test:** Change `auditor`'s role from `auditor` to `supervisor`, verify the UI updates, then change it back to `auditor`. Confirm `administrador_sistema` is not offered as an assignable option.
+  3. **Account Deactivation Test:** Toggle `auditor`'s status to **Inactivo** (`is_active: false`).
+  4. Open an incognito window (or use `curl`) and attempt to log in as `auditor` / `123456`:
      ```bash
      curl -i -X POST http://localhost:8080/api/v1/auth/login \
        -H "Content-Type: application/json" \
-       -d '{"email":"auditor@globalmedica.com","password":"123456"}'
+       -d '{"username":"auditor","password":"123456"}'
      ```
-  5. Reactivate `auditor@globalmedica.com` (`is_active: true`) in `/users`.
-  6. **Self-Lockout Guard Test:** Attempt to deactivate `admin@globalmedica.com` (your own account) in `/users` (or via `PATCH /api/v1/users/1/status`).
-  7. **Self-Demotion Guard Test:** Attempt to change `admin@globalmedica.com`'s role to `supervisor` (or via `PUT /api/v1/users/1/roles`).
+  5. Reactivate `auditor` (`is_active: true`) in `/users`.
+  6. **Self-Lockout Guard Test:** Attempt to deactivate `sysadmin` (your own account) in `/users` (or via `PATCH /api/v1/users/1/status`).
+  7. **Singleton & Self-Demotion Guard Test:** Attempt to demote `sysadmin` via `PUT /api/v1/users/1/roles` or promote another user to `administrador_sistema`.
 - **Expected Pass Criteria:**
-  - Step 4 returns HTTP `400 Bad Request` (`"User account is inactive"`), proving deactivated accounts are immediately blocked from logging in.
-  - Step 6 is blocked (UI disables self-toggle / API returns `400 Bad Request`: `"Administrators cannot deactivate their own account"`).
-  - Step 7 is blocked (UI disables self-role change / API returns `400 Bad Request`: `"Administrators cannot remove the administrator role from themselves"`).
+  - Step 4 returns HTTP `403 Forbidden` (`"User account is inactive"`), proving deactivated accounts are immediately blocked from logging in.
+  - Step 6 is blocked (UI disables self-toggle / API returns `400 Bad Request`).
+  - Step 7 is blocked (`400 Bad Request` for sysadmin demotion; `409 Conflict` for duplicate `administrador_sistema`).
+  - Logging in as `admin` (`administrador`) and opening `/users` shows **Acceso Restringido** and `/api/v1/users` returns `403 Forbidden`.
 
 ---
 
@@ -400,7 +402,7 @@ Execute the following 12 use cases in order. All 12 must pass to certify the rel
      ```bash
      TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
        -H "Content-Type: application/json" \
-       -d '{"email":"auditor@globalmedica.com","password":"123456"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+       -d '{"username":"auditor","password":"123456"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
      ```
   2. Pick a valid `id_articulo` from `/api/v1/articles?limit=2`:
      ```bash
@@ -499,7 +501,7 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
 - [ ] Full stack is running (`./scripts/devops/demo.sh start`, or `docker compose --profile with-db --profile demo up -d`) and `./scripts/devops/verify-local-package.sh` shows `All checks passed`.
 - [ ] Browser zoom is set to `110%`–`125%` on `http://localhost:8080/login` for crisp screen-recording readability.
 - [ ] Open a second browser window (or DevTools Network panel) if you want to show live API payload masking to technical stakeholders.
-- [ ] Have the three demo logins ready on a sticky note (`auditor@globalmedica.com`, `supervisor@globalmedica.com`, `admin@globalmedica.com` — password `123456`).
+- [ ] Have the four demo logins ready on a sticky note (`sysadmin`, `auditor`, `supervisor`, `admin` — password `123456`).
 
 ---
 
@@ -512,7 +514,7 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
 ---
 
 ### Act 2: Warehouse Floor Execution — The Auditor Experience (4 Minutes)
-1. **What to show:** Log in at `http://localhost:8080/login` as **`auditor@globalmedica.com`** (`123456`).
+1. **What to show:** Log in at `http://localhost:8080/login` as **`auditor`** (`123456`).
 2. **Step-by-step actions:**
    - **Dashboard (`/dashboard`):** Point out the clean operational progress bar (`Auditados`, `Pendientes`, `Avance %`, `Sin Stock`). Highlight that **no monetary figures or supplier costs** are shown.
    - **Catalog (`/catalog`):** Search for a medication, filter by **Pendientes**, and point out the **FEFO lot expiration badges** (`VENCIDO` in crimson, `PRÓXIMO` in amber, `NORMAL` in emerald). Point out that the unit cost column is completely absent for the auditor.
@@ -525,15 +527,15 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
 ---
 
 ### Act 3: Branch Operations Supervision — The Supervisor Experience (2 Minutes)
-1. **What to show:** Log out and sign in as **`supervisor@globalmedica.com`** (`123456`).
+1. **What to show:** Log out and sign in as **`supervisor`** (`123456`).
 2. **Step-by-step actions:**
    - Show `/dashboard` reflecting the newly updated audit progress and unit discrepancy counters (`Discrepancias Alta`, `Discrepancias Baja`) in real time.
    - Click on `/reports` or `/users` (if visible) or explain that **Executive Financial Reports and User Administration remain strictly locked** to protect commercial confidentiality at the branch floor level.
 
 ---
 
-### Act 4: Executive Financial Intelligence & Governance — The Administrator Experience (4 Minutes)
-1. **What to show:** Log out and sign in as **`admin@globalmedica.com`** (`123456`).
+### Act 4: Executive Financial Intelligence & Governance — Administrator & System Administrator Experience (4 Minutes)
+1. **What to show:** Log out and sign in as **`admin`** (`123456`).
 2. **Step-by-step actions:**
    - **Executive Dashboard (`/dashboard`):** Show that the administrator now sees **valorized financial metrics** (`Monto Valorizado Baja` and `Monto Valorizado Alta`) alongside the operational unit counts.
    - **Catalog with Supplier Costs (`/catalog`):** Show that the **Costo s/IVA (`pcio_com_siva`)** column now appears automatically for the administrator.
@@ -541,10 +543,10 @@ All four start unaudited (`Pendientes`); run `demo.sh reset` to restore them aft
      - Open the **Mermas (Shrinkage)** tab: Highlight how the engine automatically applies **0% VAT** to `MEDICAMENTOS` and **21% VAT** to `PERFUMERIA`, `COSMETICA`, and `ACCESORIOS` using exact `Decimal` arithmetic.
      - Open the **Ingresos (Goods Received)** tab: Show the total injected capital from positive stock adjustments.
      - Open the **Balance Diario (Net Inventory Balance)** tab: Show the consolidated daily ledger and **Net Patrimonial Variation ($\Delta \text{Patrimonial}$)**. Click **Exportar JSON** to demonstrate data portability.
-   - **User & Role Governance (`/users`):**
-     - Show the live user directory and role breakdown KPIs.
-     - Toggle a user's active status and change a user's role between `auditor` and `supervisor`.
-     - Point to the administrator's own row to highlight **Self-Lockout and Self-Demotion Protection**—guaranteeing an admin can never accidentally lock the company out.
+   - **User & Role Governance (`/users` — `sysadmin`):**
+     - Switch to **`sysadmin`** (`administrador_sistema`, password `123456`) and open **Gestión Usuarios** (`/users`).
+     - Assign a branch to a newly self-registered `auditor`, enable the account, and change roles among `auditor`, `supervisor`, and `administrador`.
+     - Highlight the locked **Administrador de sistema** badge and **Self-Lockout Protection**, plus **Mi Perfil** (`/profile`) where any user can inspect their role and update their username/password.
 
 ---
 

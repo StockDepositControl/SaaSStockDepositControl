@@ -48,4 +48,20 @@ class ConflictException(DomainException):
     pass
 
 
+class TooManyRequestsException(DomainException):
+    """
+    Exception thrown when an abuse-control or rate/capacity limit is reached.
+    """
+
+    pass
+
+
+class ServiceUnavailableException(DomainException):
+    """
+    Exception thrown when required runtime configuration or dependency is unavailable.
+    """
+
+    pass
+
+
 NoActiveWorkSessionException = NoActiveWorkSessionError

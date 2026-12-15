@@ -167,13 +167,13 @@ async def test_seed_db_users_and_db_analytics(async_sessions, db_engines):
     s_users = async_sessions["users"]
     s_analytics = async_sessions["analytics"]
 
-    # Roles check (must be exactly 3: administrador, supervisor, auditor)
+    # Roles check (must be 4 canonical roles)
     res_roles = await s_users.execute(select(func.count(Role.role_id)))
-    assert res_roles.scalar() == 3
+    assert res_roles.scalar() == 4
 
-    # Users check
+    # Users check (sysadmin, admin, supervisor, auditor)
     res_users = await s_users.execute(select(func.count(User.user_id)))
-    assert res_users.scalar() == 3
+    assert res_users.scalar() == 4
 
     # Record tenants check
     res_tenants = await s_analytics.execute(select(func.count(RecordTenant.tenant_id)))
@@ -213,9 +213,12 @@ async def test_seed_role_names_are_spanish(async_sessions, db_engines):
     s_users = async_sessions["users"]
     result = await s_users.execute(select(Role.name))
     role_names = {row[0] for row in result.all()}
-    assert role_names == {"administrador", "supervisor", "auditor"}, (
-        f"Seeded roles must use Spanish enum values. Found: {role_names}"
-    )
+    assert role_names == {
+        "administrador_sistema",
+        "administrador",
+        "supervisor",
+        "auditor",
+    }, f"Seeded roles must use Spanish enum values. Found: {role_names}"
 
 
 @pytest.mark.asyncio
@@ -306,13 +309,19 @@ async def test_seed_user_management_profiles_and_roles(async_sessions, db_engine
     # 1. Check all users have tenant_id = 1
     res_users = await s_users.execute(select(User))
     users = res_users.scalars().all()
-    assert len(users) == 3
+    assert len(users) == 4
 
     # 2. Check all seeded users are active
     assert all(u.is_active for u in users), "Expected all seeded users to be active"
 
     # 3. Check deterministic user fixtures exist
+    usernames = {u.username: u for u in users}
+    assert "sysadmin" in usernames
+    assert "admin" in usernames
+    assert "supervisor" in usernames
+    assert "auditor" in usernames
     emails = {u.email: u for u in users}
+    assert "sysadmin@globalmedica.com" in emails
     assert "admin@globalmedica.com" in emails
     assert emails["admin@globalmedica.com"].is_active is True
     assert "supervisor@globalmedica.com" in emails

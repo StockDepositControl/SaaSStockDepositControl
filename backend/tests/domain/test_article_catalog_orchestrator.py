@@ -359,6 +359,33 @@ async def test_get_enriched_catalog_resolves_auditor_name(
 
 
 @pytest.mark.asyncio
+async def test_get_enriched_catalog_falls_back_to_username_when_names_are_null(
+    auditing_orchestrator,
+    mock_search_service,
+    mock_stock_lookup_service,
+    mock_user_repository,
+):
+    mock_search_service.list_articles.return_value = ([_article("ART-001", True)], 1)
+    mock_stock_lookup_service.get_effective_stocks_batch.return_value = {"ART-001": 5}
+    mock_stock_lookup_service.get_session_auditors_batch.return_value = {"ART-001": 77}
+    mock_user_repository.list_by_tenant.return_value = [
+        User(
+            user_id=77,
+            tenant_id=1,
+            username="jdoe",
+            first_name=None,
+            last_name=None,
+            email=None,
+        )
+    ]
+
+    articles, _ = await auditing_orchestrator.get_enriched_catalog(
+        page=1, limit=10, active_session_id=10, tenant_id=1
+    )
+    assert articles[0].audited_by == "jdoe"
+
+
+@pytest.mark.asyncio
 async def test_get_enriched_catalog_unknown_auditor_falls_back_to_none(
     auditing_orchestrator,
     mock_search_service,

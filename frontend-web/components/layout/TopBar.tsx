@@ -26,6 +26,7 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
     if (pathname.includes("catalog")) return "Catálogo";
     if (pathname.includes("reports")) return "Reportes";
     if (pathname.includes("users")) return "Usuarios";
+    if (pathname.includes("profile")) return "Perfil";
     return "Dashboard";
   };
 
@@ -65,14 +66,18 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
           {/* Role Badge */}
           <div
             className={`hidden lg:flex items-center justify-center px-3 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase ml-1 ${
-              currentRole === UserRole.ADMINISTRADOR
+              currentRole === UserRole.ADMINISTRADOR_SISTEMA
+                ? "bg-indigo-900 text-white"
+                : currentRole === UserRole.ADMINISTRADOR
                 ? "bg-slate-900 text-white"
                 : currentRole === UserRole.SUPERVISOR
                 ? "bg-purple-100 text-purple-700"
                 : "bg-blue-100 text-blue-700"
             }`}
           >
-            {currentRole === UserRole.ADMINISTRADOR
+            {currentRole === UserRole.ADMINISTRADOR_SISTEMA
+              ? "ADMINISTRADOR DE SISTEMA"
+              : currentRole === UserRole.ADMINISTRADOR
               ? "ADMINISTRADOR"
               : currentRole === UserRole.SUPERVISOR
               ? "SUPERVISOR"

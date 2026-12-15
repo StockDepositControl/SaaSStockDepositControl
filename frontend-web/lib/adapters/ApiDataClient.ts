@@ -9,6 +9,10 @@ import {
   DashboardKPIsAdmin,
   MockUser,
   CreateUserInput,
+  RegisterUserInput,
+  RegisterUserResult,
+  UpdateProfileCredentialsInput,
+  Branch,
   ArticleCatalogQuery,
   PaginatedArticlesResult,
   ArticleFamily,
@@ -20,8 +24,12 @@ import {
   ApiAuditEntryRequest,
   ApiAuditEntryResult,
   ApiAuthToken,
+  ApiBranch,
   ApiDashboardKPIsResponse,
   ApiFamilyOut,
+  ApiProfileCredentialsUpdateResponse,
+  ApiRegisterResponse,
+  ApiUserBranchUpdate,
   ApiUserResponse,
   ApiUserStatusUpdate,
   ApiUserRoleAssignment,
@@ -86,11 +94,13 @@ export class ApiDataClient implements DataClientPort {
       }
     }
 
+    const resolvedUsername = payload.username || payload.sub;
     const user: MockUser = {
       id: String(payload.user_id || payload.id_usuario || payload.sub),
-      email: payload.sub,
+      username: resolvedUsername,
+      email: payload.sub.includes("@") ? payload.sub : "",
       password: "",
-      name: payload.sub.split("@")[0],
+      name: resolvedUsername.includes("@") ? resolvedUsername.split("@")[0] : resolvedUsername,
       role: mapRoleToUserRole(payload.role),
       badgeToken: token,
       tenant_id: payload.tenant_id !== undefined ? Number(payload.tenant_id) : undefined,
@@ -100,9 +110,9 @@ export class ApiDataClient implements DataClientPort {
     return user;
   }
 
-  public async login(email: string, password: string = "password123"): Promise<MockUser> {
+  public async login(username: string, password: string = "password123"): Promise<MockUser> {
     const data = await this.http.post<ApiAuthToken>("/api/v1/auth/login", {
-      email,
+      username,
       password,
     });
 
@@ -111,11 +121,13 @@ export class ApiDataClient implements DataClientPort {
       throw new ApiError(400, "Received invalid or unparseable JWT from backend");
     }
 
+    const resolvedUsername = payload.username || payload.sub;
     const user: MockUser = {
       id: String(payload.user_id || payload.id_usuario || payload.sub),
-      email: payload.sub,
+      username: resolvedUsername,
+      email: payload.sub.includes("@") ? payload.sub : "",
       password: "",
-      name: payload.sub.split("@")[0],
+      name: resolvedUsername.includes("@") ? resolvedUsername.split("@")[0] : resolvedUsername,
       role: mapRoleToUserRole(payload.role),
       badgeToken: data.access_token,
       is_active: true,
@@ -129,6 +141,22 @@ export class ApiDataClient implements DataClientPort {
     }
 
     return user;
+  }
+
+  public async register(input: RegisterUserInput): Promise<RegisterUserResult> {
+    const data = await this.http.post<ApiRegisterResponse>("/api/v1/auth/register", {
+      username: input.username,
+      password: input.password,
+      confirm_password: input.confirm_password,
+    });
+    return {
+      user_id: data.user_id,
+      username: data.username,
+      roles: (data.roles || []).map((r) => mapRoleToUserRole(r)),
+      is_active: data.is_active,
+      branch_id: data.branch_id ?? null,
+      message: data.message,
+    };
   }
 
   public logout(): void {
@@ -151,10 +179,13 @@ export class ApiDataClient implements DataClientPort {
   }
 
   public async createUser(input: CreateUserInput): Promise<MockUser> {
+    const resolvedUsername =
+      input.username?.trim() || (input.email ? input.email.split("@")[0] : "");
     const data = await this.http.post<ApiUserResponse>("/api/v1/users", {
-      first_name: input.first_name,
-      last_name: input.last_name,
-      email: input.email,
+      username: resolvedUsername,
+      ...(input.first_name ? { first_name: input.first_name } : {}),
+      ...(input.last_name ? { last_name: input.last_name } : {}),
+      ...(input.email ? { email: input.email } : {}),
       password: input.password,
       role: input.role,
       ...(input.branch_id != null ? { branch_id: input.branch_id } : {}),
@@ -178,6 +209,61 @@ export class ApiDataClient implements DataClientPort {
       payload
     );
     return mapToDomainUser(data);
+  }
+
+  public async updateUserBranch(
+    userId: string | number,
+    branchId: number | null
+  ): Promise<MockUser> {
+    const payload: ApiUserBranchUpdate = { branch_id: branchId };
+    const data = await this.http.patch<ApiUserResponse>(
+      `/api/v1/users/${encodeURIComponent(String(userId))}/branch`,
+      payload
+    );
+    return mapToDomainUser(data);
+  }
+
+  public async getBranches(tenantId: number): Promise<Branch[]> {
+    const data = await this.http.get<ApiBranch[]>(
+      `/api/v1/branches/tenant/${encodeURIComponent(String(tenantId))}`
+    );
+    return data || [];
+  }
+
+  public async getProfile(): Promise<MockUser> {
+    const data = await this.http.get<ApiUserResponse>("/api/v1/profile");
+    return mapToDomainUser(data);
+  }
+
+  public async updateProfileCredentials(
+    input: UpdateProfileCredentialsInput
+  ): Promise<MockUser> {
+    const payload: Record<string, string> = {
+      current_password: input.current_password,
+    };
+    if (input.username !== undefined && input.username.trim() !== "") {
+      payload.username = input.username.trim();
+    }
+    if (input.new_password !== undefined && input.new_password !== "") {
+      payload.new_password = input.new_password;
+      payload.confirm_new_password = input.confirm_new_password ?? "";
+    }
+
+    const data = await this.http.patch<ApiProfileCredentialsUpdateResponse>(
+      "/api/v1/profile/credentials",
+      payload
+    );
+    const updatedUser: MockUser = {
+      ...mapToDomainUser(data.profile),
+      badgeToken: data.access_token,
+    };
+
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem("auth_token", data.access_token);
+      window.localStorage.setItem("auth_user", JSON.stringify(updatedUser));
+    }
+
+    return updatedUser;
   }
 
 

@@ -138,14 +138,21 @@ def test_missing_tenant_claim_returns_401_across_routes(client):
         ).status_code
         == status.HTTP_401_UNAUTHORIZED
     )
+    app.dependency_overrides[get_current_user_claims] = lambda: {
+        "sub": "sysadmin",
+        "role": "administrador_sistema",
+        "branch_id": 1,
+        "id_usuario": 1,
+    }
     assert client.get("/api/v1/users").status_code == status.HTTP_401_UNAUTHORIZED
 
 
 def test_login_with_empty_roles_returns_403(client):
     mock_repo = AsyncMock()
-    mock_repo.get_by_email.return_value = User(
+    mock_repo.get_by_username.return_value = User(
         user_id=10,
         tenant_id=1,
+        username="norole",
         first_name="No",
         last_name="Role",
         email="norole@tenant.com",
@@ -153,7 +160,7 @@ def test_login_with_empty_roles_returns_403(client):
         branch_id=1,
         is_active=True,
     )
-    mock_repo.get_password_hash.return_value = "hashed"
+    mock_repo.get_password_hash_by_username.return_value = "hashed"
     mock_hasher = MagicMock()
     mock_hasher.verify.return_value = True
     mock_token = MagicMock()
@@ -167,7 +174,7 @@ def test_login_with_empty_roles_returns_403(client):
 
     resp = client.post(
         "/api/v1/auth/login",
-        json={"email": "norole@tenant.com", "password": "secret-password"},
+        json={"username": "norole", "password": "secret-password"},
     )
     assert resp.status_code == status.HTTP_403_FORBIDDEN
     mock_token.create_token.assert_not_called()

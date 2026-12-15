@@ -50,13 +50,16 @@ describe("AuditPage", () => {
     mockRole = UserRole.AUDITOR;
   });
 
-  it("redirects administrators to the dashboard and hides the audit form", () => {
-    mockRole = UserRole.ADMINISTRADOR;
-    render(<AuditPage />);
+  it.each([UserRole.ADMINISTRADOR, UserRole.ADMINISTRADOR_SISTEMA])(
+    "redirects %s to the dashboard and hides the audit form",
+    (role) => {
+      mockRole = role;
+      render(<AuditPage />);
 
-    expect(mockPush).toHaveBeenCalledWith("/dashboard");
-    expect(screen.queryByText("Auditoría de Stock")).toBeNull();
-  });
+      expect(mockPush).toHaveBeenCalledWith("/dashboard");
+      expect(screen.queryByText("Auditoría de Stock")).toBeNull();
+    }
+  );
 
   it("renders search bar and camera scanner button", () => {
     render(<AuditPage />);

@@ -1,4 +1,5 @@
 export enum UserRole {
+  ADMINISTRADOR_SISTEMA = "administrador_sistema",
   ADMINISTRADOR = "administrador",
   SUPERVISOR = "supervisor",
   AUDITOR = "auditor",
@@ -118,6 +119,7 @@ export function isAdminKPIs(
 
 export interface MockUser {
   id: string;
+  username?: string;
   email: string;
   password?: string;
   name: string;
@@ -132,12 +134,41 @@ export interface MockUser {
 }
 
 export interface CreateUserInput {
-  first_name: string;
-  last_name: string;
-  email: string;
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+  email?: string;
   password: string;
   role: UserRole;
   branch_id?: number | null;
+}
+
+export interface RegisterUserInput {
+  username: string;
+  password: string;
+  confirm_password: string;
+}
+
+export interface RegisterUserResult {
+  user_id: number;
+  username: string;
+  roles: UserRole[];
+  is_active: boolean;
+  branch_id: number | null;
+  message: string;
+}
+
+export interface UpdateProfileCredentialsInput {
+  current_password: string;
+  username?: string;
+  new_password?: string;
+  confirm_new_password?: string;
+}
+
+export interface Branch {
+  id_branch: number;
+  tenant_id: number;
+  description: string;
 }
 
 export interface UserSession {

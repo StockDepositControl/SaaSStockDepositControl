@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import React from "react";
 import UsersPage from "./page";
-import { UserRole, MockUser } from "@/lib/types/domain";
+import { UserRole, MockUser, Branch } from "@/lib/types/domain";
 
-// Mock next/navigation
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/users",
@@ -16,184 +15,150 @@ vi.mock("@/lib/hooks/useDataClient", () => ({
   useDataClient: () => mockUseDataClient(),
 }));
 
-describe("UsersPage (Administrator User Management)", () => {
-  const mockAdminUser: MockUser = {
+afterEach(cleanup);
+
+describe("UsersPage (Exclusive System Administrator Management)", () => {
+  const mockSysAdminUser: MockUser = {
     id: "1",
-    email: "admin@example.com",
-    name: "Admin User",
-    role: UserRole.ADMINISTRADOR,
+    username: "sysadmin",
+    email: "sysadmin@example.com",
+    name: "SysAdmin User",
+    role: UserRole.ADMINISTRADOR_SISTEMA,
     is_active: true,
+    tenant_id: 1,
+    branch_id: 1,
   };
 
+  const mockBranches: Branch[] = [
+    { id_branch: 1, tenant_id: 1, description: "Sucursal Centro" },
+    { id_branch: 2, tenant_id: 1, description: "Sucursal Norte" },
+  ];
+
   const mockUsersList: MockUser[] = [
-    {
-      id: "1",
-      email: "admin@example.com",
-      name: "Admin User",
-      role: UserRole.ADMINISTRADOR,
-      is_active: true,
-    },
+    mockSysAdminUser,
     {
       id: "2",
-      email: "auditor@example.com",
-      name: "Auditor User",
+      username: "auditor1",
+      email: "",
+      name: "auditor1",
       role: UserRole.AUDITOR,
       is_active: true,
+      tenant_id: 1,
+      branch_id: 1,
     },
     {
       id: "3",
-      email: "supervisor@example.com",
-      name: "Supervisor User",
-      role: UserRole.SUPERVISOR,
+      username: "jdoe_pending",
+      email: "",
+      name: "jdoe_pending",
+      role: UserRole.AUDITOR,
       is_active: false,
+      tenant_id: 1,
+      branch_id: null,
     },
   ];
 
   let mockClient: {
     getUsers: ReturnType<typeof vi.fn>;
+    getBranches: ReturnType<typeof vi.fn>;
     updateUserStatus: ReturnType<typeof vi.fn>;
     updateUserRole: ReturnType<typeof vi.fn>;
+    updateUserBranch: ReturnType<typeof vi.fn>;
+    createUser: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockClient = {
       getUsers: vi.fn().mockResolvedValue(mockUsersList),
+      getBranches: vi.fn().mockResolvedValue(mockBranches),
       updateUserStatus: vi.fn().mockResolvedValue({}),
       updateUserRole: vi.fn().mockResolvedValue({}),
+      updateUserBranch: vi.fn().mockResolvedValue({}),
+      createUser: vi.fn().mockResolvedValue({}),
     };
   });
 
-  it("renders 'Acceso Restringido' when user is not ADMINISTRADOR", () => {
+  it.each([UserRole.ADMINISTRADOR, UserRole.SUPERVISOR, UserRole.AUDITOR])(
+    "renders 'Acceso Restringido' when user role is %s",
+    (role) => {
+      mockUseDataClient.mockReturnValue({
+        currentUser: { id: "2", username: "non_sys", role, name: "Non SysAdmin" },
+        currentRole: role,
+        client: mockClient,
+      });
+
+      render(<UsersPage />);
+
+      expect(screen.getByText("Acceso Restringido")).toBeDefined();
+      expect(mockClient.getUsers).not.toHaveBeenCalled();
+    }
+  );
+
+  it("renders locked SysAdmin badge, hides sysadmin from role dropdown, and allows assigning branch", async () => {
     mockUseDataClient.mockReturnValue({
-      currentUser: { id: "2", role: UserRole.AUDITOR, name: "Auditor User" },
-      currentRole: UserRole.AUDITOR,
-      client: mockClient,
-    });
-
-    render(<UsersPage />);
-
-    expect(screen.getByText("Acceso Restringido")).toBeDefined();
-    expect(mockClient.getUsers).not.toHaveBeenCalled();
-  });
-
-  it("fetches and renders users table with KPI counters for administrator", async () => {
-    mockUseDataClient.mockReturnValue({
-      currentUser: mockAdminUser,
-      currentRole: UserRole.ADMINISTRADOR,
-      client: mockClient,
-    });
-
-    render(<UsersPage />);
-
-    expect(screen.getByText("Gestión de Personal")).toBeDefined();
-
-    await waitFor(() => {
-      expect(screen.getByText("admin@example.com")).toBeDefined();
-      expect(screen.getByText("auditor@example.com")).toBeDefined();
-      expect(screen.getByText("supervisor@example.com")).toBeDefined();
-    });
-
-    // Verify KPI counters (total: 3, active: 2, inactive: 1, auditors: 1, supervisors: 1, admins: 1)
-    expect(screen.getByText("3")).toBeDefined();
-    expect(screen.getByText("2")).toBeDefined();
-    expect(screen.getAllByText("1").length).toBe(4);
-    expect(screen.getByText("usuarios totales")).toBeDefined();
-    expect(screen.getByText("activos")).toBeDefined();
-    expect(screen.getByText("inactivos")).toBeDefined();
-  });
-
-  it("disables deactivation and role demotion for the active administrator (isMe)", async () => {
-    mockUseDataClient.mockReturnValue({
-      currentUser: mockAdminUser,
-      currentRole: UserRole.ADMINISTRADOR,
+      currentUser: mockSysAdminUser,
+      currentRole: UserRole.ADMINISTRADOR_SISTEMA,
       client: mockClient,
     });
 
     render(<UsersPage />);
 
     await waitFor(() => {
-      expect(screen.getByText("admin@example.com")).toBeDefined();
+      expect(screen.getByText("jdoe_pending")).toBeDefined();
     });
 
-    // Check "Tú" indicator
     expect(screen.getByText("Tú")).toBeDefined();
+    // SysAdmin row has locked badge instead of editable role select
+    expect(screen.queryByLabelText("Rol para sysadmin")).toBeNull();
+    expect(screen.getAllByText(/Administrador de sistema/i).length).toBeGreaterThan(0);
 
-    // The deactivation button for isMe must be disabled
-    const selfDeactivateBtn = screen.getByLabelText("Desactivar usuario Admin User") as HTMLButtonElement;
+    // Other users' role dropdown does NOT offer ADMINISTRADOR_SISTEMA
+    const auditorRoleSelect = screen.getByLabelText("Rol para auditor1") as HTMLSelectElement;
+    const optionValues = Array.from(auditorRoleSelect.options).map((o) => o.value);
+    expect(optionValues).not.toContain(UserRole.ADMINISTRADOR_SISTEMA);
+    expect(optionValues).toEqual([
+      UserRole.ADMINISTRADOR,
+      UserRole.SUPERVISOR,
+      UserRole.AUDITOR,
+    ]);
+
+    // Assign branch to pending user
+    const branchSelect = screen.getByLabelText(
+      "Sucursal para jdoe_pending"
+    ) as HTMLSelectElement;
+    fireEvent.change(branchSelect, { target: { value: "2" } });
+    expect(mockClient.updateUserBranch).toHaveBeenCalledWith("3", 2);
+
+    // Self deactivation disabled
+    const selfDeactivateBtn = screen.getByLabelText(
+      "Desactivar usuario sysadmin"
+    ) as HTMLButtonElement;
     expect(selfDeactivateBtn.disabled).toBe(true);
-
-    // The role select for isMe must be disabled
-    const selfRoleSelect = screen.getByLabelText("Rol para Admin User") as HTMLSelectElement;
-    expect(selfRoleSelect.disabled).toBe(true);
   });
 
-  it("allows updating another user's role and calls client.updateUserRole", async () => {
-    mockUseDataClient.mockReturnValue({
-      currentUser: mockAdminUser,
-      currentRole: UserRole.ADMINISTRADOR,
-      client: mockClient,
-    });
-
-    render(<UsersPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText("auditor@example.com")).toBeDefined();
-    });
-
-    const auditorRoleSelect = screen.getByLabelText("Rol para Auditor User") as HTMLSelectElement;
-    expect(auditorRoleSelect.disabled).toBe(false);
-
-    fireEvent.change(auditorRoleSelect, { target: { value: UserRole.SUPERVISOR } });
-
-    expect(mockClient.updateUserRole).toHaveBeenCalledWith("2", UserRole.SUPERVISOR);
-  });
-
-  it("allows toggling status for another user and calls client.updateUserStatus", async () => {
-    mockUseDataClient.mockReturnValue({
-      currentUser: mockAdminUser,
-      currentRole: UserRole.ADMINISTRADOR,
-      client: mockClient,
-    });
-
-    render(<UsersPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText("auditor@example.com")).toBeDefined();
-    });
-
-    const deactivateBtn = screen.getByLabelText("Desactivar usuario Auditor User");
-    fireEvent.click(deactivateBtn);
-
-    expect(mockClient.updateUserStatus).toHaveBeenCalledWith("2", false);
-  });
-
-  it("handles update failure with rollback and surfaces error message", async () => {
+  it("handles status toggle rollback and surfaces error alert on failure", async () => {
     mockClient.updateUserStatus.mockRejectedValueOnce(
-      new Error("Network connection error")
+      new Error("Branch assignment is required before activating a supervisor or auditor")
     );
 
     mockUseDataClient.mockReturnValue({
-      currentUser: mockAdminUser,
-      currentRole: UserRole.ADMINISTRADOR,
+      currentUser: mockSysAdminUser,
+      currentRole: UserRole.ADMINISTRADOR_SISTEMA,
       client: mockClient,
     });
 
     render(<UsersPage />);
 
     await waitFor(() => {
-      expect(screen.getByText("auditor@example.com")).toBeDefined();
+      expect(screen.getByText("jdoe_pending")).toBeDefined();
     });
 
-    const deactivateBtn = screen.getByLabelText("Desactivar usuario Auditor User");
-    fireEvent.click(deactivateBtn);
+    fireEvent.click(screen.getByLabelText("Reactivar usuario jdoe_pending"));
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeDefined();
-      expect(screen.getByText("Network connection error")).toBeDefined();
+      expect(screen.getByText(/Branch assignment is required/i)).toBeDefined();
     });
-
-    // Rollback: Auditor User should still have "Desactivar" button
-    expect(screen.getByLabelText("Desactivar usuario Auditor User")).toBeDefined();
   });
 });

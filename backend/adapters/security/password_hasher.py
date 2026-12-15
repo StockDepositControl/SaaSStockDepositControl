@@ -9,6 +9,7 @@ class BcryptPasswordHasher(PasswordHasher):
         return hashed.decode("utf-8")
 
     def verify(self, plain_password: str, hashed_password: str) -> bool:
-        return bcrypt.checkpw(
-            plain_password.encode("utf-8"), hashed_password.encode("utf-8")
-        )
+        encoded = plain_password.encode("utf-8")
+        if len(encoded) > 72:
+            return False
+        return bcrypt.checkpw(encoded, hashed_password.encode("utf-8"))

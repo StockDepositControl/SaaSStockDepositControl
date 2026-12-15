@@ -144,6 +144,16 @@ export function StatusBadge({
   // 4. Role Badges
   if (type === "role") {
     const role = value as UserRole;
+    if (role === UserRole.ADMINISTRADOR_SISTEMA) {
+      return (
+        <span
+          className={`inline-flex items-center rounded-full font-bold uppercase tracking-wider bg-indigo-950/90 text-indigo-200 border border-indigo-500/80 shadow-[0_0_10px_-2px_rgba(99,102,241,0.3)] ${sizeClasses}`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-indigo-300" />
+          <span>Administrador de sistema</span>
+        </span>
+      );
+    }
     if (role === UserRole.ADMINISTRADOR) {
       return (
         <span
