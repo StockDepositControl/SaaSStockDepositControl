@@ -1,0 +1,55 @@
+# Handoff Log: System Administrator Role, Simple Username Registration, and User Profile
+
+- **Spec:** `specs/system-admin-self-registration-profile/spec.md`
+- **Tasks:** `specs/system-admin-self-registration-profile/tasks.md`
+- **Current Phase:** `In Progress (Antigravity)`
+- **Engram Topic Key:** `spec/system-admin-self-registration-profile/decisions`
+
+---
+
+## 1. Handoff Status
+
+- **Spec Status:** `Approved`
+- **Last Updated By:** `Antigravity`
+- **Completed Tasks:** `None`
+- **Pending Tasks:** `T1, T2, T3, T4, T5, T6, T7, T8, T9, T10`
+
+## 2. Spec-Challenge Notes (Tier 3 Cross-Vendor Review Before Human Approval)
+
+- **Reviewer:** Claude (`architect/spec-challenge`, Tier 3, Task `T0`, 2026-12-15)
+- **Initial Verdict:** `NOT READY FOR APPROVAL` (6 Blocking `B1–B6`, 11 Important `I1–I11`, 6 Minor `M1–M6`)
+- **Contradictions & Gaps Addressed in Spec v2:**
+  - `B1` (Upgrade lockout): Added `backend/scripts/manage_sysadmin.py` CLI spec (create/promote/transfer, exit codes `0/2/3/4`, idempotent) and `bootstrap_pilot.py` non-demotion rule (`S1`, `T6`).
+  - `B2` (T1 self-verification failure): Moved minimal `seed.py`/`bootstrap_pilot.py` `username` compatibility into `T1` and moved `LoginCredentials` change to `T3`.
+  - `B3` (Migration rollback): Defined `downgrade()` refusal when `email IS NULL`, re-runnable DDL checks, and pre-upgrade backup in runbook (`S8`, `T1`, `T10`).
+  - `B4` (Backfill algorithm): Specified exact `user_id ASC` local-part sanitization, padding, 64-char truncation, collision suffixing, and stdout mapping report (`A3`, `S8`). Raised `Q1` for human confirmation on transition login.
+  - `B5` (Branchless activation -> branch 1): Enforced branch requirement before activating `supervisor`/`auditor`, rejected clearing branch of active `supervisor`/`auditor`, rejected deleting branch with active assigned staff (`409`), and made audit writes fail closed (`403`) when JWT lacks `branch_id` (`A5`, `S5`, `S6`).
+  - `B6` (Status codes & anti-enumeration): Fixed exact status table (`400` identical + dummy bcrypt for unknown/wrong password, `403` inactive after valid password, `400` wrong `current_password` to avoid `httpClient.ts` logout on `401`, `503` unresolvable tenant) (`§4`, `S5`, `S7`).
+  - `I1–I11` & `M1–M6`: Added 72-byte UTF-8 bcrypt check (`422`), registration abuse controls (`PUBLIC_REGISTRATION_ENABLED` + `MAX_PENDING_USERS_PER_TENANT` -> `429`), `FOR UPDATE` tenant lock for singleton sysadmin, per-method RBAC matrix for `branches.py`/`enterprises.py`, null-name fallback in `orchestrator.py` and `mappers.ts`, Compose env wiring (`T10`), DB reload on `/profile`, MariaDB migration test, existing test paths (`tests/domain/`), missing frontend files (`TopBar`, `StatusBadge`, `/audit` redirect), and re-sliced into `T1–T10` (`<= 400` lines each).
+- **Resolution:** `Approved by Human (2026-12-15): Q1=username only, Q2=approved, Q3=accepted; building T1–T10`
+
+## 3. Durable Decisions & Rationale
+
+| Date | Actor | Decision | Rationale / Tradeoff | Engram / ADR Ref |
+|---|---|---|---|---|
+| `2026-12-15` | `Human + Antigravity` | Introduce 4th exclusive role `administrador_sistema` (max 1 per tenant, `FOR UPDATE` lock) for user/role/branch management while keeping `administrador`, `supervisor`, `auditor` for operations and financial reports. | Enforces strict separation between IAM/access governance and operational/financial reporting (`pcio_com_siva`, `monto_valorizado`). | `Pending ADR-0005` |
+| `2026-12-15` | `Human + Antigravity` | Add globally unique lowercase `username` column to `db_users.users` (backfilled deterministically from `email` local-parts) and make `email`, `first_name`, `last_name` nullable. | Enables simple username+password registration/login without breaking legacy user rows or audit traceability. | `Pending ADR-0005` |
+| `2026-12-15` | `Human + Antigravity` | Public self-registration creates an inactive `auditor` (`is_active=false`, `branch_id=null`) pending branch assignment and activation by `administrador_sistema`. | Prevents unauthorized floor access or silent branch-1 fallback before the System Administrator verifies the user and assigns their branch. | `Pending ADR-0005` |
+
+## 4. Delegation Sessions
+
+| Date | Task | Agent | Prompt ID | Tier | Status |
+|---|---|---|---|---|---|
+| `2026-12-15` | `T0` | `claude` | `architect/spec-challenge` | `3` | `Completed (6B / 11I / 6M addressed in v2)` |
+
+## 5. Prompt Versions
+
+- `architect/spec-challenge` (resolved via `ai-delegate`)
+
+## 6. Open Questions & Blockers
+
+- None. Spec approved on 2026-12-15.
+
+## 7. Next Action
+
+- Present Spec v2 + Spec-Challenge summary + `Q1–Q3` to the user and stop at the mandatory Tier 3 Approval Gate until explicit `Status: Approved`.
