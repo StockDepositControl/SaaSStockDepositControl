@@ -131,6 +131,45 @@ jobs:
         env:
           MARIADB_CONTAINER: ${{ job.services.mariadb.id }}
         run: docker exec -i -e DB_USER="$DB_USER" "$MARIADB_CONTAINER" bash < docker/mariadb/01-init-dbs.sh
+      - name: Verify db_users populated backfill & downgrade guard (MariaDB)
+        env:
+          MARIADB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          set -euo pipefail
+          alembic -c backend/migrations/alembic_users.ini upgrade c3d4e5f6a7b8
+          docker exec -i "$MARIADB_CONTAINER" mariadb -u"$DB_USER" -p"$DB_PASSWORD" db_users <<'SQL'
+          INSERT INTO enterprises (tenant_id, description) VALUES (1, 'T1'), (2, 'T2');
+          INSERT INTO users (user_id, tenant_id, first_name, last_name, email, password_hash, is_active, created_at, updated_at) VALUES
+            (1, 1, 'Admin', 'A', 'Admin@a.com', '$2b$12$x', 1, NOW(), NOW()),
+            (2, 2, 'Admin', 'B', 'admin@b.com', '$2b$12$x', 1, NOW(), NOW()),
+            (3, 1, 'John', 'Plus', 'j++1@x.com', '$2b$12$x', 1, NOW(), NOW()),
+            (4, 1, 'Short', 'U', 'a@x.com', '$2b$12$x', 1, NOW(), NOW());
+          SQL
+          alembic -c backend/migrations/alembic_users.ini upgrade head
+          usernames=$(docker exec "$MARIADB_CONTAINER" mariadb -N -B -u"$DB_USER" -p"$DB_PASSWORD" db_users \
+            -e "SELECT CONCAT(user_id, ':', username) FROM users ORDER BY user_id;")
+          echo "$usernames"
+          echo "$usernames" | grep -qx "1:admin"
+          echo "$usernames" | grep -qx "2:admin_2"
+          echo "$usernames" | grep -qx "3:j__1"
+          echo "$usernames" | grep -qx "4:a_4"
+          docker exec "$MARIADB_CONTAINER" mariadb -N -B -u"$DB_USER" -p"$DB_PASSWORD" db_users \
+            -e "SELECT name FROM roles WHERE name = 'administrador_sistema';" | grep -qx "administrador_sistema"
+          # Insert self-registered NULL-profile user and verify downgrade refuses
+          docker exec "$MARIADB_CONTAINER" mariadb -u"$DB_USER" -p"$DB_PASSWORD" db_users \
+            -e "INSERT INTO users (tenant_id, username, first_name, last_name, email, password_hash, is_active, created_at, updated_at) VALUES (1, 'selfreg', NULL, NULL, NULL, '\$2b\$12\$x', 0, NOW(), NOW());"
+          if alembic -c backend/migrations/alembic_users.ini downgrade c3d4e5f6a7b8; then
+            echo "::error::downgrade should have refused when NULL profile rows exist"
+            exit 1
+          fi
+          # Remove NULL row, verify downgrade succeeds and preserves seeded roles, then clean synthetic data
+          docker exec "$MARIADB_CONTAINER" mariadb -u"$DB_USER" -p"$DB_PASSWORD" db_users \
+            -e "DELETE FROM users WHERE username = 'selfreg';"
+          alembic -c backend/migrations/alembic_users.ini downgrade c3d4e5f6a7b8
+          docker exec "$MARIADB_CONTAINER" mariadb -N -B -u"$DB_USER" -p"$DB_PASSWORD" db_users \
+            -e "SELECT name FROM roles WHERE name = 'administrador_sistema';" | grep -qx "administrador_sistema"
+          docker exec "$MARIADB_CONTAINER" mariadb -u"$DB_USER" -p"$DB_PASSWORD" db_users \
+            -e "DELETE FROM users; DELETE FROM enterprises;"
       - name: Alembic upgrade head (3 databases)
         run: |
           alembic -c backend/migrations/alembic.ini upgrade head
