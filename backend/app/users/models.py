@@ -124,26 +124,49 @@ class UserRoleAssignment(BaseModel):
     roles: List[UserRole]
 
 
+class UserBranchUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    branch_id: Optional[int] = Field(default=None, ge=1)
+
+
 class UserCreateRequest(BaseModel):
-    first_name: str = Field(..., min_length=1, max_length=100)
-    last_name: str = Field(..., min_length=1, max_length=100)
-    email: str = Field(..., min_length=5, max_length=255)
-    password: str = Field(..., min_length=8, max_length=128)
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(..., min_length=3, max_length=64)
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=100)
+    email: Optional[str] = Field(default=None, max_length=255)
+    password: str
     branch_id: Optional[int] = Field(default=None, ge=1)
     role: UserRole
 
+    @field_validator("username")
+    @classmethod
+    def _normalize_username(cls, value: str) -> str:
+        return normalize_username(value)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, value: str) -> str:
+        return validate_bcrypt_password(value)
+
     @field_validator("first_name", "last_name")
     @classmethod
-    def _strip_non_empty(cls, value: str) -> str:
+    def _strip_optional(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
         cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("Field cannot be empty")
-        return cleaned
+        return cleaned or None
 
     @field_validator("email")
     @classmethod
-    def _normalize_and_validate_email(cls, value: str) -> str:
+    def _normalize_and_validate_email(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
         normalized = value.strip().lower()
+        if not normalized:
+            return None
         if not _EMAIL_RE.match(normalized):
             raise ValueError("Invalid email address")
         return normalized

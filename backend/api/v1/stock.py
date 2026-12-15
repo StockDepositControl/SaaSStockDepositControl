@@ -29,7 +29,7 @@ router = APIRouter()
 
 # Read access (stock position, dashboard KPIs) is open to every role
 require_audit_roles = RoleChecker(
-    allowed_roles=["administrador", "supervisor", "auditor"]
+    allowed_roles=["administrador_sistema", "administrador", "supervisor", "auditor"]
 )
 
 # Registering audits is a field operation: administrators are excluded
@@ -44,14 +44,26 @@ def _default_deposit_id() -> int:
         return 1
 
 
-def _enforce_branch_scope(claims: dict, requested_branch_id: Optional[int]) -> int:
+def _enforce_branch_scope(
+    claims: dict,
+    requested_branch_id: Optional[int],
+    *,
+    require_branch: bool = False,
+) -> int:
     """
     Validates that non-admin callers cannot operate on a branch other than their JWT
-    branch_id. Returns the resolved branch_id.
+    branch_id. When require_branch=True (audit writes), fails closed with 403 if
+    the caller's JWT has no branch_id instead of falling back to branch 1.
     """
     user_role = str(claims.get("role", "")).lower()
     jwt_branch = claims.get("branch_id")
     jwt_branch_int = int(jwt_branch) if jwt_branch is not None else None
+
+    if require_branch and jwt_branch_int is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Branch assignment is required to register stock audits",
+        )
 
     if user_role != "administrador" and jwt_branch_int is not None:
         if requested_branch_id is not None and requested_branch_id != jwt_branch_int:
@@ -93,7 +105,9 @@ async def register_single_audit(
 ) -> AuditEntryPublicOut:
     tenant_id = str(extract_tenant_id(claims))
     id_usuario = int(claims.get("id_usuario") or claims.get("user_id", 1))
-    resolved_sucursal = _enforce_branch_scope(claims, entry.id_sucursal)
+    resolved_sucursal = _enforce_branch_scope(
+        claims, entry.id_sucursal, require_branch=True
+    )
 
     updates = {"id_sucursal": resolved_sucursal}
     if entry.id_deposito is None:
@@ -208,7 +222,9 @@ async def register_batch_audit(
     # Atomically validate branch scope for every item before processing any record
     normalized_items = []
     for item in batch.items:
-        resolved_sucursal = _enforce_branch_scope(claims, item.id_sucursal)
+        resolved_sucursal = _enforce_branch_scope(
+            claims, item.id_sucursal, require_branch=True
+        )
         updates = {"id_sucursal": resolved_sucursal}
         if item.id_deposito is None:
             updates["id_deposito"] = _default_deposit_id()

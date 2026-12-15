@@ -234,20 +234,45 @@ class UserService:
     async def create_user(
         self,
         tenant_id: int,
-        first_name: str,
-        last_name: str,
-        email: str,
         password: str,
         role: UserRole,
-        branch_id: int,
+        branch_id: Optional[int],
+        username: str = "",
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        email: Optional[str] = None,
     ) -> User:
-        normalized_email = email.strip().lower()
-        if await self.user_repository.exists_by_email_globally(normalized_email):
+        normalized_email = email.strip().lower() if email else None
+        raw_username = (
+            username
+            if username
+            else (normalized_email.split("@", 1)[0] if normalized_email else "")
+        )
+        normalized_username = normalize_username(raw_username)
+
+        if role == UserRole.ADMINISTRADOR_SISTEMA:
+            existing_sysadmins = await self.user_repository.count_users_with_role(
+                tenant_id=tenant_id, role=UserRole.ADMINISTRADOR_SISTEMA
+            )
+            if existing_sysadmins >= 1:
+                raise ConflictException("Tenant already has a system administrator")
+
+        if await self.user_repository.exists_by_username_globally(normalized_username):
+            raise ConflictException("Username already exists")
+
+        if normalized_email and await self.user_repository.exists_by_email_globally(
+            normalized_email
+        ):
             raise ConflictException(
                 f"A user with email '{normalized_email}' already exists"
             )
 
-        if self.branch_repository is not None:
+        if role in {UserRole.SUPERVISOR, UserRole.AUDITOR} and branch_id is None:
+            raise BusinessRuleViolationException(
+                "Branch assignment is required for active supervisor or auditor"
+            )
+
+        if branch_id is not None and self.branch_repository is not None:
             branch = await self.branch_repository.get_by_id(branch_id)
             if branch is None or branch.tenant_id != tenant_id:
                 raise EntityNotFoundException(
@@ -260,12 +285,14 @@ class UserService:
         password_hash = self.password_hasher.hash(password)
         return await self.user_repository.create_user(
             tenant_id=tenant_id,
-            first_name=first_name.strip(),
-            last_name=last_name.strip(),
+            username=normalized_username,
+            first_name=first_name.strip() if first_name else None,
+            last_name=last_name.strip() if last_name else None,
             email=normalized_email,
             password_hash=password_hash,
             role=role,
             branch_id=branch_id,
+            is_active=True,
         )
 
     async def list_users(
@@ -291,8 +318,54 @@ class UserService:
                 f"User {target_user_id} not found in this tenant"
             )
 
+        if (
+            is_active
+            and any(r in {UserRole.SUPERVISOR, UserRole.AUDITOR} for r in user.roles)
+            and user.branch_id is None
+        ):
+            raise BusinessRuleViolationException(
+                "Branch assignment is required before activating a supervisor "
+                "or auditor"
+            )
+
         return await self.user_repository.update_status(
             tenant_id=tenant_id, user_id=target_user_id, is_active=is_active
+        )
+
+    async def update_branch(
+        self, tenant_id: int, target_user_id: int, branch_id: Optional[int]
+    ) -> User:
+        user = await self.user_repository.get_by_id(
+            tenant_id=tenant_id, user_id=target_user_id, include_inactive=True
+        )
+        if not user:
+            raise EntityNotFoundException(
+                f"User {target_user_id} not found in this tenant"
+            )
+
+        if branch_id is None:
+            if user.is_active and any(
+                r in {UserRole.SUPERVISOR, UserRole.AUDITOR} for r in user.roles
+            ):
+                raise BusinessRuleViolationException(
+                    "Cannot clear branch of an active supervisor or auditor"
+                )
+        elif self.branch_repository is not None:
+            branch = await self.branch_repository.get_by_id(branch_id)
+            if branch is None or branch.tenant_id != tenant_id:
+                raise EntityNotFoundException(
+                    f"Branch {branch_id} not found in this tenant"
+                )
+
+        return await self.user_repository.update_branch(
+            tenant_id=tenant_id, user_id=target_user_id, branch_id=branch_id
+        )
+
+    async def count_active_branch_operators(
+        self, tenant_id: int, branch_id: int
+    ) -> int:
+        return await self.user_repository.count_active_branch_operators(
+            tenant_id=tenant_id, branch_id=branch_id
         )
 
     async def assign_roles(
@@ -319,9 +392,42 @@ class UserService:
                 f"User {target_user_id} not found in this tenant"
             )
 
-        if target_user_id == actor_user_id and UserRole.ADMINISTRADOR not in roles:
+        target_role = roles[0]
+
+        if target_user_id == actor_user_id:
+            if (
+                UserRole.ADMINISTRADOR_SISTEMA in user.roles
+                and target_role != UserRole.ADMINISTRADOR_SISTEMA
+            ):
+                raise BusinessRuleViolationException(
+                    "System administrators cannot remove the system administrator "
+                    "role from themselves"
+                )
+            if (
+                UserRole.ADMINISTRADOR in user.roles
+                and target_role != UserRole.ADMINISTRADOR
+            ):
+                raise BusinessRuleViolationException(
+                    "Administrators cannot remove the administrator role from "
+                    "themselves"
+                )
+
+        if target_role == UserRole.ADMINISTRADOR_SISTEMA:
+            if UserRole.ADMINISTRADOR_SISTEMA in user.roles:
+                return user
+            existing = await self.user_repository.count_users_with_role(
+                tenant_id=tenant_id, role=UserRole.ADMINISTRADOR_SISTEMA
+            )
+            if existing >= 1:
+                raise ConflictException("Tenant already has a system administrator")
+
+        if (
+            user.is_active
+            and target_role in {UserRole.SUPERVISOR, UserRole.AUDITOR}
+            and user.branch_id is None
+        ):
             raise BusinessRuleViolationException(
-                "Administrators cannot remove the administrator role from themselves"
+                "Branch assignment is required for active supervisor or auditor"
             )
 
         return await self.user_repository.update_roles(
