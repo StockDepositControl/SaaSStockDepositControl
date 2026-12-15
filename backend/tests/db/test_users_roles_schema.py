@@ -107,6 +107,7 @@ def test_tenant_email_uniqueness_isolation(db_session: Session):
     # Identical email in two different tenants must succeed
     u1 = User(
         tenant_id=1,
+        username="alice_one",
         first_name="Alice",
         last_name="One",
         email="operator@pharmacy.com",
@@ -115,6 +116,7 @@ def test_tenant_email_uniqueness_isolation(db_session: Session):
     )
     u2 = User(
         tenant_id=2,
+        username="bob_two",
         first_name="Bob",
         last_name="Two",
         email="operator@pharmacy.com",
@@ -130,6 +132,7 @@ def test_tenant_email_uniqueness_isolation(db_session: Session):
     # Duplicate email within the same tenant must raise IntegrityError
     u3 = User(
         tenant_id=1,
+        username="charlie_dup",
         first_name="Charlie",
         last_name="Duplicate",
         email="operator@pharmacy.com",
@@ -154,6 +157,7 @@ def test_soft_deactivation_lifecycle(db_session: Session):
 
     user = User(
         tenant_id=1,
+        username="active_staff",
         first_name="Active",
         last_name="Staff",
         email="staff@tenant1.com",
@@ -192,6 +196,7 @@ def test_user_role_cascade_on_user_delete(db_session: Session):
 
     user = User(
         tenant_id=1,
+        username="temp_admin",
         first_name="Temp",
         last_name="Admin",
         email="temp_admin@tenant1.com",
@@ -233,6 +238,7 @@ def test_enterprise_cascade_deletes_users_and_branches(db_session: Session):
     branch = Branch(tenant_id=99, description="Branch to Delete")
     user = User(
         tenant_id=99,
+        username="cascaded_user",
         first_name="Cascaded",
         last_name="User",
         email="cascaded@tenant99.com",

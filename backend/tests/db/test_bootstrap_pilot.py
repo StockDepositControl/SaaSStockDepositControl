@@ -71,7 +71,12 @@ async def test_bootstrap_pilot_is_idempotent_and_never_touches_articles(pilot_db
 
     async with users_sf() as session:
         roles = (await session.execute(select(Role))).scalars().all()
-        assert {r.name for r in roles} == {"administrador", "supervisor", "auditor"}
+        assert {r.name for r in roles} == {
+            "administrador_sistema",
+            "administrador",
+            "supervisor",
+            "auditor",
+        }
 
         enterprises = (await session.execute(select(Enterprise))).scalars().all()
         assert len(enterprises) == 1
@@ -89,6 +94,7 @@ async def test_bootstrap_pilot_is_idempotent_and_never_touches_articles(pilot_db
             .all()
         )
         assert len(users) == 1
+        assert users[0].username == "admin"
         assert users[0].email == "admin@empresa.com"
         assert users[0].branch_id == 5
         assert users[0].is_active is True
@@ -181,3 +187,60 @@ def test_canonical_roles_migration_upgrade_and_noop_downgrade():
     assert mod.down_revision == "b2c3d4e5f6a7"
     # Verify downgrade is a safe no-op (never deletes roles)
     assert mod.downgrade() is None
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_pilot_does_not_demote_existing_sysadmin(pilot_dbs):
+    from backend.scripts.bootstrap_pilot import BootstrapConfig, run_bootstrap
+
+    users_sf, analytics_sf = pilot_dbs
+    cfg = BootstrapConfig(
+        tenant_id=1,
+        tenant_name="Farmacia Central",
+        pharmacy_code="FARM-001",
+        branch_id=5,
+        branch_name="Sucursal Centro",
+        admin_email="sysadmin@empresa.com",
+        admin_password="SuperSecurePassword123",
+    )
+
+    assert (
+        await run_bootstrap(
+            cfg, users_session_factory=users_sf, analytics_session_factory=analytics_sf
+        )
+        == 0
+    )
+
+    # Promote user to administrador_sistema, then rerun bootstrap
+    async with users_sf() as session:
+        sys_role = (
+            await session.execute(
+                select(Role).where(Role.name == "administrador_sistema")
+            )
+        ).scalar_one()
+        user = (
+            await session.execute(
+                select(User)
+                .options(selectinload(User.roles))
+                .where(User.email == "sysadmin@empresa.com")
+            )
+        ).scalar_one()
+        user.roles = [sys_role]
+        await session.commit()
+
+    assert (
+        await run_bootstrap(
+            cfg, users_session_factory=users_sf, analytics_session_factory=analytics_sf
+        )
+        == 0
+    )
+
+    async with users_sf() as session:
+        user = (
+            await session.execute(
+                select(User)
+                .options(selectinload(User.roles))
+                .where(User.email == "sysadmin@empresa.com")
+            )
+        ).scalar_one()
+        assert [r.name for r in user.roles] == ["administrador_sistema"]

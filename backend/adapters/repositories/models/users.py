@@ -60,9 +60,10 @@ class User(BaseUsers):
     tenant_id: Mapped[int] = mapped_column(
         ForeignKey("enterprises.tenant_id", ondelete="CASCADE"), nullable=False
     )
-    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    username: Mapped[str] = mapped_column(String(64), nullable=False)
+    first_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    last_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     branch_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("branches.id_branch", ondelete="SET NULL"), nullable=True
@@ -85,6 +86,7 @@ class User(BaseUsers):
 
     __table_args__ = (
         Index("idx_users_tenant_id", "tenant_id"),
+        Index("idx_users_username", "username", unique=True),
         Index("idx_users_tenant_email", "tenant_id", "email", unique=True),
         Index("idx_users_branch_id", "branch_id"),
     )

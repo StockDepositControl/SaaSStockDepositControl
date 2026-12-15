@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
 
 CANONICAL_ROLES = (
+    ("administrador_sistema", "System administrator"),
     ("administrador", "Organization administrator"),
     ("supervisor", "Branch supervisor"),
     ("auditor", "Warehouse floor auditor"),
@@ -55,6 +56,7 @@ class BootstrapConfig:
     admin_password: str
     admin_first_name: str = "Administrador"
     admin_last_name: str = "Piloto"
+    admin_username: Optional[str] = None
 
 
 async def run_bootstrap(
@@ -202,12 +204,22 @@ async def run_bootstrap(
                     return 4
                 existing_user.branch_id = cfg.branch_id
                 existing_user.is_active = True
-                if not any(r.name == "administrador" for r in existing_user.roles):
+                existing_role_names = {r.name for r in existing_user.roles}
+                if (
+                    "administrador_sistema" not in existing_role_names
+                    and "administrador" not in existing_role_names
+                ):
                     existing_user.roles = [role_map["administrador"]]
             else:
                 hashed = BcryptPasswordHasher().hash(cfg.admin_password)
+                derived_username = (
+                    cfg.admin_username.strip().lower()
+                    if cfg.admin_username
+                    else normalized_email.split("@", 1)[0]
+                )
                 admin_user = User(
                     tenant_id=cfg.tenant_id,
+                    username=derived_username,
                     first_name=cfg.admin_first_name,
                     last_name=cfg.admin_last_name,
                     email=normalized_email,
