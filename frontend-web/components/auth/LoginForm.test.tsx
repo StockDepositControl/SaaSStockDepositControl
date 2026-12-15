@@ -19,12 +19,13 @@ vi.mock("@/lib/hooks/useDataClient", () => ({
 }));
 
 const ACCOUNTS: DemoAccount[] = [
-  { label: "Auditor", email: "auditor@example.test", password: "pw-a" },
-  { label: "Supervisor", email: "supervisor@example.test", password: "pw-s" },
-  { label: "Administrador", email: "admin@example.test", password: "pw-x" },
+  { label: "Auditor", username: "auditor", password: "pw-a" },
+  { label: "Supervisor", username: "supervisor", password: "pw-s" },
+  { label: "Administrador", username: "admin", password: "pw-x" },
+  { label: "Admin Sistema", username: "sysadmin", password: "pw-sys" },
 ];
 
-const DEMO_LABELS = /^(Auditor|Supervisor|Administrador)$/;
+const DEMO_LABELS = /^(Auditor|Supervisor|Administrador|Admin Sistema)$/;
 
 beforeEach(() => {
   mockPush.mockReset();
@@ -46,20 +47,24 @@ describe("LoginForm without demo accounts", () => {
 
   it("ships no demo credential literals in the client component source", () => {
     const source = readFileSync(join(__dirname, "LoginForm.tsx"), "utf-8");
-    expect(source).not.toMatch(/(auditor|supervisor|admin)@globalmedica\.com/);
+    expect(source).not.toMatch(/(auditor|supervisor|admin|sysadmin)@globalmedica\.com/);
     expect(source).not.toMatch(/123456/);
   });
 
-  it("submits typed credentials and redirects", async () => {
+  it("renders username text input, link to /register, and submits typed credentials", async () => {
     mockLogin.mockResolvedValueOnce(undefined);
     render(<LoginForm />);
-    fireEvent.change(screen.getByLabelText(/Correo electrónico/i), {
-      target: { value: "user@example.test" },
-    });
+    const usernameInput = screen.getByLabelText(/Nombre de usuario/i) as HTMLInputElement;
+    expect(usernameInput.type).toBe("text");
+    expect(screen.getByRole("link", { name: /Registrarse/i }).getAttribute("href")).toBe(
+      "/register"
+    );
+
+    fireEvent.change(usernameInput, { target: { value: "jdoe" } });
     fireEvent.change(screen.getByLabelText(/^Contraseña$/), { target: { value: "secret" } });
     fireEvent.click(screen.getByRole("button", { name: /Iniciar Sesión/i }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
-    expect(mockLogin).toHaveBeenCalledWith("user@example.test", "secret");
+    expect(mockLogin).toHaveBeenCalledWith("jdoe", "secret");
   });
 });
 
@@ -71,6 +76,7 @@ describe("LoginForm with demo accounts", () => {
       "Auditor",
       "Supervisor",
       "Administrador",
+      "Admin Sistema",
     ]);
   });
 
@@ -79,7 +85,7 @@ describe("LoginForm with demo accounts", () => {
     render(<LoginForm demoAccounts={ACCOUNTS} />);
     fireEvent.click(screen.getByRole("button", { name: "Supervisor" }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
-    expect(mockLogin).toHaveBeenCalledWith("supervisor@example.test", "pw-s");
+    expect(mockLogin).toHaveBeenCalledWith("supervisor", "pw-s");
   });
 
   it("shows the error banner and stays on /login when login fails", async () => {
@@ -88,7 +94,7 @@ describe("LoginForm with demo accounts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Auditor" }));
     expect(await screen.findByText("Credenciales inválidas")).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
-    expect(mockLogin).toHaveBeenCalledWith("auditor@example.test", "pw-a");
+    expect(mockLogin).toHaveBeenCalledWith("auditor", "pw-a");
   });
 });
 
@@ -105,16 +111,17 @@ describe("/login Server Component", () => {
       const element = LoginPage() as React.ReactElement<{ demoAccounts?: DemoAccount[] }>;
       expect(element.type).toBe(LoginForm);
       expect(element.props.demoAccounts).toBeUndefined();
-    },
+    }
   );
 
-  it("passes the three seeded demo accounts when DEMO_MODE=true", () => {
+  it("passes the four seeded username demo accounts when DEMO_MODE=true", () => {
     vi.stubEnv("DEMO_MODE", "true");
     const element = LoginPage() as React.ReactElement<{ demoAccounts?: DemoAccount[] }>;
     expect(element.props.demoAccounts).toEqual([
-      { label: "Auditor", email: "auditor@globalmedica.com", password: "123456" },
-      { label: "Supervisor", email: "supervisor@globalmedica.com", password: "123456" },
-      { label: "Administrador", email: "admin@globalmedica.com", password: "123456" },
+      { label: "Auditor", username: "auditor", password: "123456" },
+      { label: "Supervisor", username: "supervisor", password: "123456" },
+      { label: "Administrador", username: "admin", password: "123456" },
+      { label: "Admin Sistema", username: "sysadmin", password: "123456" },
     ]);
   });
 });
