@@ -121,14 +121,20 @@ export function mapToDomainAuditResult(
  */
 export function mapToDomainUser(apiUser: ApiUserResponse): MockUser {
   const roleStr = apiUser.roles && apiUser.roles.length > 0 ? apiUser.roles[0] : "auditor";
-  const fullName = [apiUser.first_name, apiUser.last_name].filter(Boolean).join(" ").trim() || apiUser.email.split("@")[0];
+  const emailFallback = apiUser.email ? apiUser.email.split("@")[0] : "";
+  const fullName =
+    [apiUser.first_name, apiUser.last_name].filter(Boolean).join(" ").trim() ||
+    apiUser.username ||
+    emailFallback ||
+    `Usuario #${apiUser.user_id}`;
 
   return {
     id: String(apiUser.user_id),
-    email: apiUser.email,
+    username: apiUser.username || emailFallback,
+    email: apiUser.email ?? "",
     name: fullName,
-    first_name: apiUser.first_name,
-    last_name: apiUser.last_name,
+    first_name: apiUser.first_name ?? undefined,
+    last_name: apiUser.last_name ?? undefined,
     role: mapRoleToUserRole(roleStr),
     is_active: apiUser.is_active,
     tenant_id: apiUser.tenant_id,

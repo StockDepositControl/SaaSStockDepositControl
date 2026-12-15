@@ -7,6 +7,7 @@ export interface ApiAuthToken {
 
 export interface ApiJwtPayload {
   sub: string;
+  username?: string;
   role: string;
   tenant_id: number | string;
   branch_id?: number | null;
@@ -168,16 +169,42 @@ export interface ApiDashboardKPIsResponse extends ApiDashboardKPIsPublicOut {
 export interface ApiUserResponse {
   user_id: number;
   tenant_id: number;
-  first_name: string;
-  last_name: string;
-  email: string;
+  username: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
   branch_id?: number | null;
   is_active: boolean;
   roles: string[];
 }
 
+export interface ApiRegisterResponse {
+  user_id: number;
+  username: string;
+  roles: string[];
+  is_active: boolean;
+  branch_id?: number | null;
+  message: string;
+}
+
+export interface ApiProfileCredentialsUpdateResponse {
+  profile: ApiUserResponse;
+  access_token: string;
+  token_type: string;
+}
+
+export interface ApiBranch {
+  id_branch: number;
+  tenant_id: number;
+  description: string;
+}
+
 export interface ApiUserStatusUpdate {
   is_active: boolean;
+}
+
+export interface ApiUserBranchUpdate {
+  branch_id: number | null;
 }
 
 export interface ApiUserRoleAssignment {

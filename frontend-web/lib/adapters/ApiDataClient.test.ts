@@ -15,11 +15,11 @@ describe("ApiDataClient", () => {
     vi.restoreAllMocks();
   });
 
-  it("login authenticates, saves token, and returns user", async () => {
-    // Valid token for user_0@example.com (role: administrador)
+  it("login authenticates with username, saves token, and returns user", async () => {
+    // Payload: {"sub":"admin","username":"admin","role":"administrador","tenant_id":1,"branch_id":1,"user_id":10,"exp":253402300799}
     const token =
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
-      "eyJzdWIiOiJ1c2VyXzBAZXhhbXBsZS5jb20iLCJyb2xlIjoiYWRtaW5pc3RyYWRvciIsInRlbmFudF9pZCI6MSwiYnJhbmNoX2lkIjoxLCJ1c2VyX2lkIjoxMCwiZXhwIjoyNTM0MDIzMDA3OTl9." +
+      "eyJzdWIiOiJhZG1pbiIsInVzZXJuYW1lIjoiYWRtaW4iLCJyb2xlIjoiYWRtaW5pc3RyYWRvciIsInRlbmFudF9pZCI6MSwiYnJhbmNoX2lkIjoxLCJ1c2VyX2lkIjoxMCwiZXhwIjoyNTM0MDIzMDA3OTl9." +
       "signature";
 
     const postSpy = vi.spyOn(mockHttp, "post").mockResolvedValue({
@@ -27,14 +27,103 @@ describe("ApiDataClient", () => {
       token_type: "bearer",
     });
 
-    const user = await client.login("user_0@example.com", "password123");
+    const user = await client.login("admin", "password123");
 
     expect(postSpy).toHaveBeenCalledWith("/api/v1/auth/login", {
-      email: "user_0@example.com",
+      username: "admin",
       password: "password123",
     });
-    expect(user.email).toBe("user_0@example.com");
+    expect(user.username).toBe("admin");
     expect(user.role).toBe(UserRole.ADMINISTRADOR);
+  });
+
+  it("register posts to /api/v1/auth/register and returns pending auditor", async () => {
+    const postSpy = vi.spyOn(mockHttp, "post").mockResolvedValue({
+      user_id: 40,
+      username: "jdoe",
+      roles: ["auditor"],
+      is_active: false,
+      branch_id: null,
+      message: "Pending activation",
+    });
+
+    const res = await client.register({
+      username: "jdoe",
+      password: "Password123",
+      confirm_password: "Password123",
+    });
+
+    expect(postSpy).toHaveBeenCalledWith("/api/v1/auth/register", {
+      username: "jdoe",
+      password: "Password123",
+      confirm_password: "Password123",
+    });
+    expect(res.username).toBe("jdoe");
+    expect(res.is_active).toBe(false);
+    expect(res.roles).toEqual([UserRole.AUDITOR]);
+  });
+
+  it("updateProfileCredentials refreshes localStorage token and returns updated user", async () => {
+    const refreshedToken =
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
+      "eyJzdWIiOiJqZG9lX25ldyIsInVzZXJuYW1lIjoiamRvZV9uZXciLCJyb2xlIjoiYXVkaXRvciIsInRlbmFudF9pZCI6MSwiYnJhbmNoX2lkIjoyLCJ1c2VyX2lkIjo0MCwiZXhwIjoyNTM0MDIzMDA3OTl9." +
+      "signature";
+
+    const patchSpy = vi.spyOn(mockHttp, "patch").mockResolvedValue({
+      profile: {
+        user_id: 40,
+        tenant_id: 1,
+        username: "jdoe_new",
+        first_name: null,
+        last_name: null,
+        email: null,
+        branch_id: 2,
+        is_active: true,
+        roles: ["auditor"],
+      },
+      access_token: refreshedToken,
+      token_type: "bearer",
+    });
+
+    const updated = await client.updateProfileCredentials({
+      current_password: "OldPassword1",
+      username: "jdoe_new",
+    });
+
+    expect(patchSpy).toHaveBeenCalledWith("/api/v1/profile/credentials", {
+      current_password: "OldPassword1",
+      username: "jdoe_new",
+    });
+    expect(updated.username).toBe("jdoe_new");
+    expect(window.localStorage.getItem("auth_token")).toBe(refreshedToken);
+  });
+
+  it("updateUserBranch and getBranches call backend endpoints", async () => {
+    const patchSpy = vi.spyOn(mockHttp, "patch").mockResolvedValue({
+      user_id: 40,
+      tenant_id: 1,
+      username: "jdoe",
+      first_name: null,
+      last_name: null,
+      email: null,
+      branch_id: 3,
+      is_active: false,
+      roles: ["auditor"],
+    });
+    const getSpy = vi.spyOn(mockHttp, "get").mockResolvedValue([
+      { id_branch: 1, tenant_id: 1, description: "Sucursal Centro" },
+      { id_branch: 3, tenant_id: 1, description: "Sucursal Norte" },
+    ]);
+
+    const branches = await client.getBranches(1);
+    expect(getSpy).toHaveBeenCalledWith("/api/v1/branches/tenant/1");
+    expect(branches).toHaveLength(2);
+
+    const updated = await client.updateUserBranch(40, 3);
+    expect(patchSpy).toHaveBeenCalledWith("/api/v1/users/40/branch", {
+      branch_id: 3,
+    });
+    expect(updated.branch_id).toBe(3);
   });
 
   it("getArticulos fetches from /api/v1/articles and maps articles", async () => {

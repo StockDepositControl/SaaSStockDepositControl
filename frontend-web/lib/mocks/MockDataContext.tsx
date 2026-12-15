@@ -148,12 +148,15 @@ export function MockDataProvider({
   );
 
   const login = useCallback(
-    async (email: string, _password?: string): Promise<MockUser> => {
+    async (usernameOrEmail: string, _password?: string): Promise<MockUser> => {
+      const normalized = usernameOrEmail.toLowerCase().trim();
       const found = users.find(
-        (u) => u.email.toLowerCase().trim() === email.toLowerCase().trim()
+        (u) =>
+          (u.username || "").toLowerCase().trim() === normalized ||
+          u.email.toLowerCase().trim() === normalized
       );
       if (!found) {
-        throw new Error(`Credenciales incorrectas: usuario '${email}' no encontrado.`);
+        throw new Error(`Credenciales incorrectas: usuario '${usernameOrEmail}' no encontrado.`);
       }
       setCurrentUser(found);
       setCurrentRole(found.role);
@@ -452,15 +455,28 @@ export function MockDataProvider({
 
   const createUser = useCallback(
     async (input: CreateUserInput): Promise<MockUser> => {
-      const normalizedEmail = input.email.trim().toLowerCase();
-      if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-        throw new Error(`A user with email '${normalizedEmail}' already exists`);
+      const normalizedEmail = (input.email || "").trim().toLowerCase();
+      const normalizedUsername = (
+        input.username ||
+        (normalizedEmail ? normalizedEmail.split("@")[0] : "")
+      )
+        .trim()
+        .toLowerCase();
+      if (
+        normalizedUsername &&
+        users.some((u) => (u.username || "").toLowerCase() === normalizedUsername)
+      ) {
+        throw new Error("Username already exists");
       }
+      const fullName =
+        [input.first_name?.trim(), input.last_name?.trim()].filter(Boolean).join(" ") ||
+        normalizedUsername;
       const created: MockUser = {
         id: String(Date.now()),
-        first_name: input.first_name.trim(),
-        last_name: input.last_name.trim(),
-        name: `${input.first_name.trim()} ${input.last_name.trim()}`,
+        username: normalizedUsername,
+        first_name: input.first_name?.trim(),
+        last_name: input.last_name?.trim(),
+        name: fullName,
         email: normalizedEmail,
         role: input.role,
         branch_id: input.branch_id ?? currentUser?.branch_id ?? 1,

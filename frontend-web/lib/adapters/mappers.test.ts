@@ -88,6 +88,7 @@ describe("mappers - RBAC Field Stripping & Conversions", () => {
     const apiUser: ApiUserResponse = {
       user_id: 15,
       tenant_id: 1,
+      username: "jperez",
       first_name: "Juan",
       last_name: "Pérez",
       email: "juan@example.com",
@@ -98,12 +99,39 @@ describe("mappers - RBAC Field Stripping & Conversions", () => {
 
     const domainUser = mapToDomainUser(apiUser);
     expect(domainUser.id).toBe("15");
+    expect(domainUser.username).toBe("jperez");
     expect(domainUser.name).toBe("Juan Pérez");
     expect(domainUser.email).toBe("juan@example.com");
     expect(domainUser.role).toBe(UserRole.SUPERVISOR);
     expect(domainUser.is_active).toBe(true);
     expect(domainUser.tenant_id).toBe(1);
     expect(domainUser.branch_id).toBe(2);
+  });
+
+  it("maps self-registered user with null email and names safely using username", () => {
+    const apiUser: ApiUserResponse = {
+      user_id: 22,
+      tenant_id: 1,
+      username: "jdoe",
+      first_name: null,
+      last_name: null,
+      email: null,
+      branch_id: null,
+      is_active: false,
+      roles: ["auditor"],
+    };
+
+    const domainUser = mapToDomainUser(apiUser);
+    expect(domainUser.username).toBe("jdoe");
+    expect(domainUser.name).toBe("jdoe");
+    expect(domainUser.email).toBe("");
+    expect(domainUser.branch_id).toBeNull();
+    expect(domainUser.is_active).toBe(false);
+  });
+
+  it("structurally excludes pcio_com_siva for ADMINISTRADOR_SISTEMA role", () => {
+    const result = mapArticleByRole(rawAdminArticle, UserRole.ADMINISTRADOR_SISTEMA);
+    expect("pcio_com_siva" in result).toBe(false);
   });
 });
 

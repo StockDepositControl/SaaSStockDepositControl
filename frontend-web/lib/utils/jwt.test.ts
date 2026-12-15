@@ -38,6 +38,12 @@ describe("jwt utils", () => {
   });
 
   it("should map backend roles correctly to UserRole enum", () => {
+    expect(mapRoleToUserRole("administrador_sistema")).toBe(
+      UserRole.ADMINISTRADOR_SISTEMA
+    );
+    expect(mapRoleToUserRole("ADMINISTRADOR_SISTEMA")).toBe(
+      UserRole.ADMINISTRADOR_SISTEMA
+    );
     expect(mapRoleToUserRole("administrador")).toBe(UserRole.ADMINISTRADOR);
     expect(mapRoleToUserRole("ADMINISTRADOR")).toBe(UserRole.ADMINISTRADOR);
     expect(mapRoleToUserRole("admin")).toBe(UserRole.ADMINISTRADOR);
