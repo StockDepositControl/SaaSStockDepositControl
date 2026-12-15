@@ -21,12 +21,14 @@ import {
 export default function AuditPage() {
   const { client, currentRole } = useDataClient();
   const router = useRouter();
-  const isAdmin = currentRole === UserRole.ADMINISTRADOR;
+  const isNonFieldRole =
+    currentRole === UserRole.ADMINISTRADOR ||
+    currentRole === UserRole.ADMINISTRADOR_SISTEMA;
 
-  // Administrators cannot register audits (backend returns 403): send them away
+  // Administrators and system administrators cannot register audits (backend returns 403)
   useEffect(() => {
-    if (isAdmin) router.push("/dashboard");
-  }, [isAdmin, router]);
+    if (isNonFieldRole) router.push("/dashboard");
+  }, [isNonFieldRole, router]);
   const [barcodeQuery, setBarcodeQuery] = useState("");
   const [selectedArticle, setSelectedArticle] = useState<
     ArticuloPublicView | ArticuloAdminView | null
@@ -250,7 +252,7 @@ export default function AuditPage() {
     }
   };
 
-  if (isAdmin) return null;
+  if (isNonFieldRole) return null;
 
   return (
     <DemoShell>
