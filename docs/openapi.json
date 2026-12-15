@@ -12,7 +12,7 @@
           "Health"
         ],
         "summary": "Health Check",
-        "description": "Database-backed health check endpoint.\nProbes database connectivity via the ConnectionProvider port.\nReturns 200 OK if online, or 503 Service Unavailable if the probe fails.",
+        "description": "Database-backed health check endpoint.\nProbes every logical database (articles, users, analytics) via the\nConnectionProvider port.\nReturns 200 OK only if all are online, or 503 Service Unavailable otherwise.\nThe legacy \"database\" key is kept as the aggregate status for existing probes.",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -32,7 +32,7 @@
           "Health"
         ],
         "summary": "Health Check",
-        "description": "Database-backed health check endpoint.\nProbes database connectivity via the ConnectionProvider port.\nReturns 200 OK if online, or 503 Service Unavailable if the probe fails.",
+        "description": "Database-backed health check endpoint.\nProbes every logical database (articles, users, analytics) via the\nConnectionProvider port.\nReturns 200 OK only if all are online, or 503 Service Unavailable otherwise.\nThe legacy \"database\" key is kept as the aggregate status for existing probes.",
         "operationId": "health_check_api_v1_health_get",
         "responses": {
           "200": {
@@ -52,7 +52,7 @@
           "Auth"
         ],
         "summary": "Login",
-        "description": "Login endpoint that verifies user credentials against the database\nand returns a signed JWT token with user claims.",
+        "description": "Login endpoint that verifies username + password credentials against db_users\nand returns a signed JWT token with user claims.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -88,6 +88,120 @@
         }
       }
     },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Register New Auditor Account",
+        "description": "Public self-registration with username and confirmed password. Creates an inactive auditor account awaiting branch assignment and activation by the System Administrator.",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Get Authenticated User Profile",
+        "operationId": "get_my_profile_api_v1_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/credentials": {
+      "patch": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Update Own Login Credentials",
+        "operationId": "update_my_credentials_api_v1_profile_credentials_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileCredentialsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileCredentialsUpdateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/articles/search": {
       "get": {
         "tags": [
@@ -113,6 +227,25 @@
               "title": "Query"
             },
             "description": "Search query string (Article ID, barcode, or name token)"
+          },
+          {
+            "name": "id_deposito",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Deposit/Warehouse ID for stock resolution",
+              "title": "Id Deposito"
+            },
+            "description": "Deposit/Warehouse ID for stock resolution"
           }
         ],
         "responses": {
@@ -196,10 +329,16 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 1,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Deposit/Warehouse ID for stock resolution",
-              "default": 1,
               "title": "Id Deposito"
             },
             "description": "Deposit/Warehouse ID for stock resolution"
@@ -303,6 +442,37 @@
         }
       }
     },
+    "/api/v1/articles/families": {
+      "get": {
+        "tags": [
+          "Articles"
+        ],
+        "summary": "List all product families",
+        "description": "Returns all product families for catalog filtering.",
+        "operationId": "list_families_api_v1_articles_families_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Familia"
+                  },
+                  "type": "array",
+                  "title": "Response List Families Api V1 Articles Families Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/articles/{id_articulo}": {
       "get": {
         "tags": [
@@ -333,10 +503,16 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 1,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Deposit/Warehouse ID for stock resolution",
-              "default": 1,
               "title": "Id Deposito"
             },
             "description": "Deposit/Warehouse ID for stock resolution"
@@ -380,7 +556,7 @@
           "Stock & Audit"
         ],
         "summary": "Register single stock audit entry",
-        "description": "Registers physical stock audit count or variance, computes theoretical discrepancy (delta), voucher classification, and valorized cost.",
+        "description": "Registers physical stock audit count or variance and computes theoretical discrepancy (delta) and voucher classification. Valorized amounts are structurally omitted for field roles.",
         "operationId": "register_single_audit_api_v1_stock_audit_post",
         "requestBody": {
           "content": {
@@ -398,7 +574,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuditEntryResult"
+                  "$ref": "#/components/schemas/AuditEntryPublicOut"
                 }
               }
             }
@@ -521,7 +697,7 @@
           "Stock & Audit"
         ],
         "summary": "Register batch stock audit entries (offline sync)",
-        "description": "Processes queued audit records transmitted during mobile offline reconnection worker flush.",
+        "description": "Processes queued audit records transmitted during reconnection flush. Valorized amounts are structurally omitted for field roles.",
         "operationId": "register_batch_audit_api_v1_stock_audit_batch_post",
         "requestBody": {
           "content": {
@@ -539,7 +715,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuditBatchResult"
+                  "$ref": "#/components/schemas/AuditBatchPublicOut"
                 }
               }
             }
@@ -581,10 +757,16 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "minimum": 1,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "description": "Warehouse ID",
-              "default": 1,
               "title": "Id Deposito"
             },
             "description": "Warehouse ID"
@@ -628,7 +810,7 @@
           "Enterprises"
         ],
         "summary": "List Enterprises",
-        "description": "Retrieve all enterprises.",
+        "description": "Retrieve the authenticated administrator's own enterprise.",
         "operationId": "list_enterprises_api_v1_enterprises_get",
         "responses": {
           "200": {
@@ -645,14 +827,19 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
       },
       "post": {
         "tags": [
           "Enterprises"
         ],
         "summary": "Create Enterprise",
-        "description": "Create a new enterprise.",
+        "description": "Enterprise provisioning is restricted to the platform bootstrap CLI.",
         "operationId": "create_enterprise_api_v1_enterprises_post",
         "requestBody": {
           "content": {
@@ -685,7 +872,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
       }
     },
     "/api/v1/enterprises/{tenant_id}": {
@@ -694,8 +886,13 @@
           "Enterprises"
         ],
         "summary": "Get Enterprise",
-        "description": "Retrieve an enterprise by tenant_id.",
+        "description": "Retrieve an enterprise by tenant_id (restricted to caller's tenant).",
         "operationId": "get_enterprise_api_v1_enterprises__tenant_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "tenant_id",
@@ -735,8 +932,13 @@
           "Enterprises"
         ],
         "summary": "Update Enterprise",
-        "description": "Update an existing enterprise.",
+        "description": "Enterprise mutation is restricted to the platform bootstrap CLI.",
         "operationId": "update_enterprise_api_v1_enterprises__tenant_id__put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "tenant_id",
@@ -786,8 +988,13 @@
           "Enterprises"
         ],
         "summary": "Delete Enterprise",
-        "description": "Delete an enterprise.",
+        "description": "Enterprise deletion is restricted to the platform bootstrap CLI.",
         "operationId": "delete_enterprise_api_v1_enterprises__tenant_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "tenant_id",
@@ -822,8 +1029,13 @@
           "Branches"
         ],
         "summary": "Get Branch",
-        "description": "Retrieve a branch by id_branch.",
+        "description": "Retrieve a branch by id_branch (restricted to caller's tenant).",
         "operationId": "get_branch_api_v1_branches__branch_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "branch_id",
@@ -863,8 +1075,13 @@
           "Branches"
         ],
         "summary": "Update Branch",
-        "description": "Update an existing branch.",
+        "description": "Update an existing branch in caller's enterprise (SysAdmin only).",
         "operationId": "update_branch_api_v1_branches__branch_id__put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "branch_id",
@@ -914,8 +1131,13 @@
           "Branches"
         ],
         "summary": "Delete Branch",
-        "description": "Delete a branch.",
+        "description": "Delete a branch if no active operators are assigned (SysAdmin only).",
         "operationId": "delete_branch_api_v1_branches__branch_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "branch_id",
@@ -950,8 +1172,13 @@
           "Branches"
         ],
         "summary": "List Branches By Tenant",
-        "description": "List all branches belonging to a specific enterprise.",
+        "description": "List all branches belonging to the caller's enterprise.",
         "operationId": "list_branches_by_tenant_api_v1_branches_tenant__tenant_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "tenant_id",
@@ -997,7 +1224,7 @@
           "Branches"
         ],
         "summary": "Create Branch",
-        "description": "Create a new branch.",
+        "description": "Create a new branch under the caller's enterprise (SysAdmin only).",
         "operationId": "create_branch_api_v1_branches_post",
         "requestBody": {
           "content": {
@@ -1030,7 +1257,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
       }
     },
     "/api/v1/reports/shrinkage": {
@@ -1083,8 +1315,7 @@
                   "minimum": 0.0
                 },
                 {
-                  "type": "string",
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                  "type": "string"
                 }
               ],
               "description": "Default VAT rate applied to non-exempt product families",
@@ -1187,8 +1418,7 @@
                   "minimum": 0.0
                 },
                 {
-                  "type": "string",
-                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                  "type": "string"
                 }
               ],
               "description": "Default VAT rate applied to non-exempt product families",
@@ -1329,7 +1559,6 @@
           "Users"
         ],
         "summary": "List Organization Users",
-        "description": "Retrieves all users belonging to the administrator's tenant, with optional inclusion of inactive accounts.",
         "operationId": "list_users_api_v1_users_get",
         "security": [
           {
@@ -1376,6 +1605,50 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create Organization User",
+        "operationId": "create_user_api_v1_users_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/users/{user_id}/status": {
@@ -1384,7 +1657,6 @@
           "Users"
         ],
         "summary": "Toggle User Active Status",
-        "description": "Activates or deactivates a user. Prevents administrator self-deactivation.",
         "operationId": "update_user_status_api_v1_users__user_id__status_patch",
         "security": [
           {
@@ -1436,13 +1708,69 @@
         }
       }
     },
+    "/api/v1/users/{user_id}/branch": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Assign User Branch",
+        "operationId": "update_user_branch_api_v1_users__user_id__branch_patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBranchUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/{user_id}/roles": {
       "put": {
         "tags": [
           "Users"
         ],
         "summary": "Assign User Roles",
-        "description": "Assigns operational roles to a user. Enforces single-role constraint and prevents administrator self-demotion.",
         "operationId": "assign_user_roles_api_v1_users__user_id__roles_put",
         "security": [
           {
@@ -1561,7 +1889,6 @@
           },
           "pcio_com_siva": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Pcio Com Siva"
           }
         },
@@ -1750,9 +2077,19 @@
             ],
             "title": "Stock Real"
           },
+          "audited_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audited By"
+          },
           "pcio_com_siva": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Pcio Com Siva"
           }
         },
@@ -1866,6 +2203,17 @@
               }
             ],
             "title": "Stock Real"
+          },
+          "audited_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audited By"
           }
         },
         "type": "object",
@@ -1891,11 +2239,11 @@
         ],
         "title": "AuditBatchInput"
       },
-      "AuditBatchResult": {
+      "AuditBatchPublicOut": {
         "properties": {
           "results": {
             "items": {
-              "$ref": "#/components/schemas/AuditEntryResult"
+              "$ref": "#/components/schemas/AuditEntryPublicOut"
             },
             "type": "array",
             "title": "Results"
@@ -1915,7 +2263,73 @@
           "total_processed",
           "duplicates_skipped"
         ],
-        "title": "AuditBatchResult"
+        "title": "AuditBatchPublicOut",
+        "description": "Non-admin batch audit response. Structurally omits monto_valorizado."
+      },
+      "AuditEntryPublicOut": {
+        "properties": {
+          "client_uuid": {
+            "type": "string",
+            "title": "Client Uuid"
+          },
+          "id_articulo": {
+            "type": "string",
+            "title": "Id Articulo"
+          },
+          "stock_real": {
+            "type": "integer",
+            "title": "Stock Real"
+          },
+          "stock_fisico_contado": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Fisico Contado"
+          },
+          "delta_stock": {
+            "type": "integer",
+            "title": "Delta Stock"
+          },
+          "tipo_accion": {
+            "$ref": "#/components/schemas/TipoAccion"
+          },
+          "cantidad_afectada": {
+            "type": "integer",
+            "title": "Cantidad Afectada"
+          },
+          "audit_quantity": {
+            "type": "integer",
+            "title": "Audit Quantity"
+          },
+          "audit_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audit Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_uuid",
+          "id_articulo",
+          "stock_real",
+          "delta_stock",
+          "tipo_accion",
+          "cantidad_afectada",
+          "audit_quantity"
+        ],
+        "title": "AuditEntryPublicOut",
+        "description": "Non-admin audit response. Structurally omits monto_valorizado (RBAC masking)."
       },
       "AuditEntryRequest": {
         "properties": {
@@ -2007,76 +2421,6 @@
           "id_articulo"
         ],
         "title": "AuditEntryRequest"
-      },
-      "AuditEntryResult": {
-        "properties": {
-          "client_uuid": {
-            "type": "string",
-            "title": "Client Uuid"
-          },
-          "id_articulo": {
-            "type": "string",
-            "title": "Id Articulo"
-          },
-          "stock_real": {
-            "type": "integer",
-            "title": "Stock Real"
-          },
-          "stock_fisico_contado": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stock Fisico Contado"
-          },
-          "delta_stock": {
-            "type": "integer",
-            "title": "Delta Stock"
-          },
-          "tipo_accion": {
-            "$ref": "#/components/schemas/TipoAccion"
-          },
-          "cantidad_afectada": {
-            "type": "integer",
-            "title": "Cantidad Afectada"
-          },
-          "audit_quantity": {
-            "type": "integer",
-            "title": "Audit Quantity"
-          },
-          "monto_valorizado": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Monto Valorizado"
-          },
-          "audit_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audit Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "client_uuid",
-          "id_articulo",
-          "stock_real",
-          "delta_stock",
-          "tipo_accion",
-          "cantidad_afectada",
-          "audit_quantity",
-          "monto_valorizado"
-        ],
-        "title": "AuditEntryResult"
       },
       "AuthToken": {
         "properties": {
@@ -2187,17 +2531,14 @@
           },
           "total_addition_value": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Addition Value"
           },
           "total_shrinkage_value": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Shrinkage Value"
           },
           "net_patrimonial_variation": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Net Patrimonial Variation"
           },
           "daily_summaries": {
@@ -2247,17 +2588,14 @@
           },
           "total_addition_value": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Addition Value"
           },
           "total_shrinkage_value": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Shrinkage Value"
           },
           "net_patrimonial_variation": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Net Patrimonial Variation"
           }
         },
@@ -2322,7 +2660,7 @@
           "out_of_stock_count"
         ],
         "title": "DashboardKPIsPublicOut",
-        "description": "Dashboard KPIs for non-admin roles. Contains no financial fields (structural RBAC)."
+        "description": "Dashboard KPIs for non-admin roles. Contains no financial fields (structural\nRBAC)."
       },
       "DashboardKPIsResponse": {
         "properties": {
@@ -2361,8 +2699,7 @@
           "monto_valorizado_baja": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -2373,8 +2710,7 @@
           "monto_valorizado_alta": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -2450,6 +2786,24 @@
         "type": "object",
         "title": "EnterpriseUpdate"
       },
+      "Familia": {
+        "properties": {
+          "des_familia": {
+            "type": "string",
+            "title": "Des Familia"
+          },
+          "id_familia": {
+            "type": "string",
+            "title": "Id Familia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "des_familia",
+          "id_familia"
+        ],
+        "title": "Familia"
+      },
       "GoodsReceivedLineItem": {
         "properties": {
           "barcode": {
@@ -2478,22 +2832,18 @@
           },
           "pcio_com_siva": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Pcio Com Siva"
           },
           "vat_rate": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Vat Rate"
           },
           "total_unit_cost": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Unit Cost"
           },
           "capital_inyectado": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Capital Inyectado"
           }
         },
@@ -2531,7 +2881,6 @@
           },
           "default_vat_rate": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Default Vat Rate"
           },
           "total_items": {
@@ -2544,7 +2893,6 @@
           },
           "total_capital_inyectado": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Capital Inyectado"
           },
           "line_items": {
@@ -2567,7 +2915,7 @@
           "line_items"
         ],
         "title": "GoodsReceivedReportResponse",
-        "description": "Complete consolidated goods received and injected capital valorization report output.\nExclusively returned to authorized administrative roles."
+        "description": "Complete consolidated goods received and injected capital valorization report\noutput.\nExclusively returned to authorized administrative roles."
       },
       "HTTPValidationError": {
         "properties": {
@@ -2584,21 +2932,146 @@
       },
       "LoginCredentials": {
         "properties": {
-          "email": {
+          "username": {
             "type": "string",
-            "title": "Email"
+            "maxLength": 64,
+            "minLength": 3,
+            "title": "Username"
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
             "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginCredentials"
+      },
+      "ProfileCredentialsUpdateRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
+          },
+          "confirm_new_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm New Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_password"
+        ],
+        "title": "ProfileCredentialsUpdateRequest"
+      },
+      "ProfileCredentialsUpdateResponse": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/UserProfileResponse"
+          },
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "title": "Token Type",
+            "default": "bearer"
           }
         },
         "type": "object",
         "required": [
-          "email",
-          "password"
+          "profile",
+          "access_token"
         ],
-        "title": "LoginCredentials"
+        "title": "ProfileCredentialsUpdateResponse"
+      },
+      "RegisterResponse": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "username",
+          "roles",
+          "is_active",
+          "message"
+        ],
+        "title": "RegisterResponse"
       },
       "ShrinkageLineItem": {
         "properties": {
@@ -2616,17 +3089,14 @@
           },
           "pcio_com_siva": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Pcio Com Siva"
           },
           "vat_rate": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Vat Rate"
           },
           "total_unit_cost": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Unit Cost"
           },
           "total_quantity": {
@@ -2635,7 +3105,6 @@
           },
           "total_financial_loss": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Financial Loss"
           }
         },
@@ -2671,7 +3140,6 @@
           },
           "default_vat_rate": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Default Vat Rate"
           },
           "total_items": {
@@ -2684,7 +3152,6 @@
           },
           "total_financial_erosion": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total Financial Erosion"
           },
           "line_items": {
@@ -2718,7 +3185,99 @@
         ],
         "title": "TipoAccion"
       },
-      "UserResponse": {
+      "UserBranchUpdate": {
+        "properties": {
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UserBranchUpdate"
+      },
+      "UserCreateRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 3,
+            "title": "Username"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          },
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "password",
+          "role"
+        ],
+        "title": "UserCreateRequest"
+      },
+      "UserProfileResponse": {
         "properties": {
           "user_id": {
             "type": "integer",
@@ -2728,16 +3287,42 @@
             "type": "integer",
             "title": "Tenant Id"
           },
-          "first_name": {
+          "username": {
             "type": "string",
+            "title": "Username",
+            "default": ""
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "First Name"
           },
           "last_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Last Name"
           },
           "email": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Email"
           },
           "branch_id": {
@@ -2767,9 +3352,112 @@
         "required": [
           "user_id",
           "tenant_id",
-          "first_name",
-          "last_name",
-          "email",
+          "is_active",
+          "roles"
+        ],
+        "title": "UserProfileResponse"
+      },
+      "UserRegisterRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 3,
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          },
+          "confirm_password": {
+            "type": "string",
+            "title": "Confirm Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "password",
+          "confirm_password"
+        ],
+        "title": "UserRegisterRequest"
+      },
+      "UserResponse": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "tenant_id": {
+            "type": "integer",
+            "title": "Tenant Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "default": ""
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "type": "array",
+            "title": "Roles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "tenant_id",
           "is_active",
           "roles"
         ],
@@ -2778,6 +3466,7 @@
       "UserRole": {
         "type": "string",
         "enum": [
+          "administrador_sistema",
           "administrador",
           "supervisor",
           "auditor"

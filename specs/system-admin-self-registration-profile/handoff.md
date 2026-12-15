@@ -41,15 +41,18 @@
 | Date | Task | Agent | Prompt ID | Tier | Status |
 |---|---|---|---|---|---|
 | `2026-12-15` | `T0` | `claude` | `architect/spec-challenge` | `3` | `Completed (6B / 11I / 6M addressed in v2)` |
+| `2026-12-15` | `V1` | `claude` | `reviewer/adversarial-diff-review` | `3` | `FAIL (3B + I1/I2/I4/I6/I7/I9) — all fixed in remediation commits` |
+| V1 | claude | - | 0762d616-e7bd-4457-b17e-95d76048b5be | - | 2026-12-15 |
 
 ## 5. Prompt Versions
 
 - `architect/spec-challenge` (resolved via `ai-delegate`)
 
+| V1 | reviewer/adversarial-diff-review@v3 | - | - | - | - |
 ## 6. Open Questions & Blockers
 
 - None. Spec approved on 2026-12-15.
 
 ## 7. Next Action
 
-- Present Spec v2 + Spec-Challenge summary + `Q1–Q3` to the user and stop at the mandatory Tier 3 Approval Gate until explicit `Status: Approved`.
+- Run Tier 3 adversarial re-verification (`V2`) with raw diff and full verification outputs, then mark `Complete` on `PASS`.

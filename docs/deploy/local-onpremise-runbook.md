@@ -189,13 +189,19 @@ docker compose exec -e PILOT_ADMIN_PASSWORD backend \
     --branch-id <ERP_ID_SUCURSAL> \
     --branch-name "<Nombre de la Sucursal Piloto>" \
     --admin-email "admin@empresa.com" \
-    --admin-password-env PILOT_ADMIN_PASSWORD
+    --admin-password-env PILOT_ADMIN_PASSWORD \
+    --sysadmin-username "sysadmin" \
+    --sysadmin-password-env PILOT_SYSADMIN_PASSWORD
 ```
 
-- Re-running the command is idempotent (`exit 0`).
+- Re-running the command is idempotent (`exit 0`). Passing `--sysadmin-username` and `--sysadmin-password-env` provisions the sole **Administrador de sistema** alongside the operational `administrador` on fresh installs.
 - **Upgrading an existing install to exclusive `administrador_sistema` + `username` login:**
-  1. Take a pre-upgrade backup of `db_users` (`mysqldump`) before applying Alembic revision `d4e5f6a7b8c9` (the migration prints a `user_id | email | username` mapping to stdout).
-  2. Provision or promote the sole **Administrador de sistema** for the tenant (idempotent; required because `administrador` no longer accesses `/users`):
+  1. **Warning:** Alembic migrations run automatically on `backend` container startup (`RUN_MIGRATIONS_USERS=true`). Take a pre-upgrade backup of `db_users` **before** pulling/restarting the new backend image:
+     ```bash
+     docker compose exec mariadb mariadb-dump -u root -p"${MARIADB_ROOT_PASSWORD}" db_users > "db_users_backup_$(date +%Y%m%d_%H%M%S).sql"
+     ```
+  2. Start the updated stack and inspect the `backend` startup logs for the `user_id | email | username` migration mapping emitted by revision `d4e5f6a7b8c9`.
+  3. Provision or promote the sole **Administrador de sistema** for the tenant (idempotent; required because `administrador` no longer accesses `/users`):
      ```bash
      export SYSADMIN_PASSWORD="<strong-password-at-least-8-chars>"
      docker compose exec -e SYSADMIN_PASSWORD backend \

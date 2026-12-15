@@ -20,8 +20,8 @@
   - `backend/tests/db/test_users_migration_username.py` (including MariaDB upgrade/backfill/downgrade guard)
   - `backend/tests/db/test_bootstrap_pilot.py`, `backend/tests/db/test_seed_output.py`
 - **Acceptance Criteria:**
-  - [ ] RED tests fail on migration backfill (colliding local-parts, special chars, short local-parts, downgrade refusal when `email IS NULL`) and seed/bootstrap `username` support.
-  - [ ] Minimal implementation passes GREEN; `tests/db/` passes completely without breaking `LoginCredentials` (untouched until `T3`).
+  - [x] RED tests fail on migration backfill (colliding local-parts, special chars, short local-parts, downgrade refusal when `email IS NULL`) and seed/bootstrap `username` support.
+  - [x] Minimal implementation passes GREEN; `tests/db/` passes completely without breaking `LoginCredentials` (untouched until `T3`).
 - **Verification Command:** `cd backend && .venv/bin/pytest tests/db/ && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - **Status:** `[x] done (commits: a1560d1, 64ea993)`
 
@@ -39,8 +39,8 @@
   - `backend/app/articles/orchestrator.py` (fallback to `username` when `first_name`/`last_name` are null)
   - `backend/tests/adapters/test_user_repository.py`
 - **Acceptance Criteria:**
-  - [ ] RED tests cover all new repository methods, `FOR UPDATE` singleton lock path, and `orchestrator.py` null-name fallback.
-  - [ ] Implementation passes GREEN; existing `tests/domain/` and `tests/api/` still pass.
+  - [x] RED tests cover all new repository methods, `FOR UPDATE` singleton lock path, and `orchestrator.py` null-name fallback.
+  - [x] Implementation passes GREEN; existing `tests/domain/` and `tests/api/` still pass.
 - **Verification Command:** `cd backend && .venv/bin/pytest tests/adapters/test_user_repository.py tests/domain/ && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - **Status:** `[x] done (commits: 215391d, 6f16549)`
 
@@ -60,8 +60,8 @@
   - `backend/tests/domain/test_auth_service.py`
   - `backend/tests/api/test_auth_routes.py`
 - **Acceptance Criteria:**
-  - [ ] RED tests assert exact status codes (`201`, `200`, `400` identical on unknown/wrong password, `403` inactive / disabled, `409` duplicate, `422` mismatch & >72 UTF-8 bytes, `429` pending cap, `503` unresolvable tenant).
-  - [ ] Implementation passes GREEN.
+  - [x] RED tests assert exact status codes (`201`, `200`, `400` identical on unknown/wrong password, `403` inactive / disabled, `409` duplicate, `422` mismatch & >72 UTF-8 bytes, `429` pending cap, `503` unresolvable tenant).
+  - [x] Implementation passes GREEN.
 - **Verification Command:** `cd backend && .venv/bin/pytest tests/domain/test_auth_service.py tests/api/test_auth_routes.py && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - **Status:** `[x] done (commits: 6de1759, 3fb4c79)`
 
@@ -80,8 +80,8 @@
   - `backend/tests/domain/test_auth_service.py`
   - `backend/tests/api/test_profile_routes.py`
 - **Acceptance Criteria:**
-  - [ ] RED tests assert `GET /api/v1/profile` DB reload + `403` on inactive user, `PATCH /api/v1/profile/credentials` `400` on wrong `current_password` (never `401`), `409` on duplicate username, `422` on empty update / missing confirmation / extra fields / >72 bytes, no-op on unchanged username, and fresh JWT from DB state.
-  - [ ] Implementation passes GREEN.
+  - [x] RED tests assert `GET /api/v1/profile` DB reload + `403` on inactive user, `PATCH /api/v1/profile/credentials` `400` on wrong `current_password` (never `401`), `409` on duplicate username, `422` on empty update / missing confirmation / extra fields / >72 bytes, no-op on unchanged username, and fresh JWT from DB state.
+  - [x] Implementation passes GREEN.
 - **Verification Command:** `cd backend && .venv/bin/pytest tests/domain/test_auth_service.py tests/api/test_profile_routes.py && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - **Status:** `[x] done (commit: f4d565f)`
 
@@ -102,8 +102,8 @@
   - `backend/tests/api/test_users_routes.py`
   - `backend/tests/api/test_rbac_financial_separation.py`
 - **Acceptance Criteria:**
-  - [ ] RED tests assert full RBAC matrix (Section 4), singleton invariant (`409`), self-protection (`400`), branch-before-activation (`400`), branch deletion conflict (`409`), fail-closed audit writes (`403`), and financial masking on `/articles`, `/stock/kpis`, `/stock/position`, `/reports/**`.
-  - [ ] Full backend test suite + ruff pass with zero errors.
+  - [x] RED tests assert full RBAC matrix (Section 4), singleton invariant (`409`), self-protection (`400`), branch-before-activation (`400`), branch deletion conflict (`409`), fail-closed audit writes (`403`), and financial masking on `/articles`, `/stock/kpis`, `/stock/position`, `/reports/**`.
+  - [x] Full backend test suite + ruff pass with zero errors.
 - **Verification Command:** `cd backend && .venv/bin/pytest && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - **Status:** `[x] done (commits: 0f8ca0b, 0b9d2c0)`
 
@@ -118,8 +118,8 @@
   - `backend/scripts/manage_sysadmin.py`
   - `backend/tests/db/test_manage_sysadmin.py`
 - **Acceptance Criteria:**
-  - [ ] RED tests verify create, promote, transfer (`--transfer-demote-to`), idempotent rerun, exit codes `0/2/3/4`, and upgraded-DB scenario (DB with only `administrador` -> exactly 1 active `administrador_sistema`).
-  - [ ] Full backend test suite + ruff pass.
+  - [x] RED tests verify create, promote, transfer (`--transfer-demote-to`), idempotent rerun, exit codes `0/2/3/4`, and upgraded-DB scenario (DB with only `administrador` -> exactly 1 active `administrador_sistema`).
+  - [x] Full backend test suite + ruff pass.
 - **Verification Command:** `cd backend && .venv/bin/pytest tests/db/test_manage_sysadmin.py && .venv/bin/ruff check . && .venv/bin/ruff format --check .`
 - **Status:** `[x] done (commit: 66dbe6d)`
 
@@ -142,8 +142,8 @@
   - `frontend-web/lib/mocks/MockDataContext.tsx`, `frontend-web/lib/mocks/seed-data.ts`
   - `frontend-web/lib/utils/jwt.test.ts`, `frontend-web/lib/adapters/mappers.test.ts`, `frontend-web/lib/adapters/ApiDataClient.test.ts`
 - **Acceptance Criteria:**
-  - [ ] RED tests cover `ADMINISTRADOR_SISTEMA` JWT mapping, null `email`/`first_name`/`last_name` mapping, `login(username, password)`, `register`, `getProfile`, `updateProfileCredentials` (token refresh without logout), `getBranches`, `updateUserBranch`.
-  - [ ] Implementation passes GREEN (`npm test`, `npx tsc --noEmit`).
+  - [x] RED tests cover `ADMINISTRADOR_SISTEMA` JWT mapping, null `email`/`first_name`/`last_name` mapping, `login(username, password)`, `register`, `getProfile`, `updateProfileCredentials` (token refresh without logout), `getBranches`, `updateUserBranch`.
+  - [x] Implementation passes GREEN (`npm test`, `npx tsc --noEmit`).
 - **Verification Command:** `cd frontend-web && npm test && npx tsc --noEmit`
 - **Status:** `[x] done (commit: 12df6cd)`
 
@@ -162,8 +162,8 @@
   - `frontend-web/components/auth/LoginForm.test.tsx`
   - `frontend-web/components/auth/RegisterForm.test.tsx`
 - **Acceptance Criteria:**
-  - [ ] RED tests verify username input + `/register` link in `LoginForm`, and password-confirmation validation + pending-activation message in `RegisterForm`.
-  - [ ] Implementation passes GREEN.
+  - [x] RED tests verify username input + `/register` link in `LoginForm`, and password-confirmation validation + pending-activation message in `RegisterForm`.
+  - [x] Implementation passes GREEN.
 - **Verification Command:** `cd frontend-web && npx vitest run components/auth/ && npx tsc --noEmit`
 - **Status:** `[x] done (commit: 79d2e2a)`
 
@@ -182,8 +182,8 @@
   - `frontend-web/app/users/page.tsx`, `app/users/page.test.tsx`, `components/users/CreateUserModal.tsx`, `CreateUserModal.test.tsx`
   - `frontend-web/app/profile/page.tsx`, `app/profile/page.test.tsx`
 - **Acceptance Criteria:**
-  - [ ] RED tests verify role visibility matrix in `Sidebar`, `"Administrador de sistema"` badge in `TopBar`/`StatusBadge`, direct `/audit` redirect for `ADMINISTRADOR_SISTEMA`, `/users` branch dropdown + locked sysadmin badge + sysadmin-only guard, and `/profile` view + credential update (no logout on `400`).
-  - [ ] Full frontend verification (`npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build`) passes.
+  - [x] RED tests verify role visibility matrix in `Sidebar`, `"Administrador de sistema"` badge in `TopBar`/`StatusBadge`, direct `/audit` redirect for `ADMINISTRADOR_SISTEMA`, `/users` branch dropdown + locked sysadmin badge + sysadmin-only guard, and `/profile` view + credential update (no logout on `400`).
+  - [x] Full frontend verification (`npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build`) passes.
 - **Verification Command:** `cd frontend-web && npm test && npx tsc --noEmit && npm run lint && npm run build`
 - **Status:** `[x] done (commits: 7e0c7dc, 9c1437e)`
 
@@ -200,7 +200,7 @@
   - `docs/deploy/local-onpremise-runbook.md` (pre-upgrade backup + `manage_sysadmin.py` upgrade step)
   - `docs/adr/0005-system-admin-username-auth-and-profile.md`
 - **Acceptance Criteria:**
-  - [ ] `docker compose config -q` (and profiles), `bash -n scripts/devops/demo.sh`, and existing demo script tests pass.
-  - [ ] ADR-0005 and Engram decision record saved.
+  - [x] `docker compose config -q` (and profiles), `bash -n scripts/devops/demo.sh`, and existing demo script tests pass.
+  - [x] ADR-0005 and Engram decision record saved.
 - **Verification Command:** `docker compose config -q && docker compose --profile with-db config -q && bash -n scripts/devops/demo.sh`
 - **Status:** `[x] done (commit: e1fa228)`

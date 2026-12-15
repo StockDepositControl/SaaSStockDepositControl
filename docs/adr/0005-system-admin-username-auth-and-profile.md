@@ -44,4 +44,4 @@ Business governance now requires:
   - Self-service credential updates without forced logouts or mass-assignment risk.
 - **Negative / Accepted Tradeoffs:**
   - Existing JWTs remain stateless until expiration (`ACCESS_TOKEN_EXPIRE_MINUTES`) on non-profile routes; immediate cross-route revocation is deferred (would require a server-side token blocklist).
-  - Self-service password recovery is out of scope for v1 (handled by `administrador_sistema` / operator CLI).
+  - Self-service password recovery is out of scope for v1 (no reset endpoint or CLI is included in this change; password resets remain a future enhancement / manual operator DB intervention).
